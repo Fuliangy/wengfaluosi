@@ -209,8 +209,8 @@ html.orient-portrait .rotate-hint:not(.hidden) { display: flex; }
 .screen-shell > .overlay > .panel {
   position: absolute;
   left: 2.6%; right: 2.6%; bottom: 2.6%;
-  max-height: 68%;
-  font-size: clamp(11px, calc(var(--u) * 14.5), 19px);
+  max-height: 86%;
+  font-size: clamp(11px, calc(var(--u) * 14), 19px);
 }
 .panel.in-deck {
   position: absolute; inset: 0;
@@ -341,6 +341,28 @@ html.orient-portrait .rotate-hint:not(.hidden) { display: flex; }
 .traveler-card.blue .gender-sym { color: #9fd6ff; box-shadow: 0 0 10px rgba(120,190,255,.6); }
 .traveler-card.pink .gender-sym { color: #ffb3d4; box-shadow: 0 0 10px rgba(255,150,200,.6); }
 .traveler-label { display: block; padding: 4px 0 5px; text-align: center; font-size: .82em; letter-spacing: .1em; }
+
+html.orient-landscape .traveler-row { gap: 10px; margin: 2px 0; }
+html.orient-landscape .traveler-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1 1 0;
+  max-width: 220px;
+  padding: 5px 10px 5px 6px;
+}
+html.orient-landscape .traveler-art {
+  width: clamp(44px, calc(var(--u) * 58), 84px);
+  flex: 0 0 auto;
+  border-radius: 6px;
+}
+html.orient-landscape .traveler-label {
+  flex: 1 1 auto;
+  text-align: left;
+  padding: 0;
+  font-size: .92em;
+}
+html.orient-landscape .gender-sym { top: 4px; right: 5px; width: 18px; height: 18px; line-height: 18px; font-size: 11px; }
 
 .name-wrap { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
 .name-label { font-size: .78em; color: rgba(190,255,232,.75); white-space: nowrap; }
@@ -561,7 +583,7 @@ html.orient-landscape .deck-hint { display: none; }
 .pad-left, .pad-right { position: absolute; display: flex; align-items: center; justify-content: center; }
 .pad-label { position: absolute; font-size: 9px; letter-spacing: .3em; color: rgba(160,255,225,.45); }
 
-html.orient-landscape .pad-left { left: max(4px, env(safe-area-inset-left)); bottom: 8%; width: calc(min(132, max(84, 13.5vh))); flex-direction: column; }
+html.orient-landscape .pad-left { left: max(4px, env(safe-area-inset-left)); bottom: 8%; width: clamp(84px, 13.5vw, 132px); flex-direction: column; }
 html.orient-landscape .pad-right { right: max(4px, env(safe-area-inset-right)); bottom: 8%; flex-direction: column; }
 html.orient-landscape .pad-label { bottom: -14px; left: 50%; transform: translateX(-50%); }
 
@@ -628,8 +650,8 @@ html.desktop .wasd i:nth-child(1) { grid-column: 2; grid-row: 1; }
 html.desktop .wasd i:nth-child(2) { grid-column: 1; grid-row: 2; }
 html.desktop .wasd i:nth-child(3) { grid-column: 2; grid-row: 2; }
 html.desktop .wasd i:nth-child(4) { grid-column: 3; grid-row: 2; }
-html.desktop.orient-landscape .pad-left,
-html.desktop.orient-landscape .pad-right { bottom: 14px; }
+html.desktop.orient-landscape .pad-left { left: 22px; bottom: 14px; }
+html.desktop.orient-landscape .pad-right { right: 22px; bottom: 14px; }
 html.orient-portrait .pad-right { display: grid; grid-template-columns: repeat(2, 50px); grid-template-rows: repeat(2, auto); gap: 8px; align-content: end; }
 
 .ck {
@@ -701,15 +723,29 @@ html.orient-portrait .deck-mid {
 .boot-prog i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #3fbf92, #b6ffe6); box-shadow: 0 0 10px rgba(120,255,210,.8); transition: width .2s ease; }
 
 /* ---------------- 小屏/横屏微调 ---------------- */
-@media (max-height: 430px) and (orientation: landscape) {
+@media (max-height: 520px) and (orientation: landscape) {
   .device-top { height: 30px; }
   .brand { font-size: 10px; }
   .g-track { width: 26px; }
+  .screen-shell > .overlay > .panel {
+    left: 2%; right: 2%; bottom: 2%;
+    max-height: 94%;
+    padding: 7px 10px;
+    gap: 4px;
+    font-size: clamp(10.5px, calc(var(--u) * 13), 16px);
+  }
+  .panel-actions { margin-top: 4px; gap: 6px; }
+  .btn.big { font-size: .98em; padding: .46em 1em; min-height: 30px; }
+  .name-wrap { margin-top: 2px; }
+  .name-input { padding: 4px 8px; }
+  .cls-card { width: clamp(54px, calc(var(--u) * 68), 76px); }
+  .cls-detail { padding: 5px 8px; gap: 2px; }
+  .title-leaf svg { width: 32px; height: 32px; }
+  .game-title { font-size: 1.4em; }
 }
 @media (min-width: 1024px) and (orientation: landscape) {
   .device { border-radius: 18px; margin: 12px; }
   .stick-base { width: 96px; height: 96px; }
   .ck { width: 56px; height: 56px; }
   html.orient-landscape .pad-left { width: 132px; }
-  .panel { } /* 桌面端面板更宽，具体尺寸由 --u 控制 */
 }
