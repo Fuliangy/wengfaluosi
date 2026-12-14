@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN" class="orient-landscape">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#061a14">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="format-detection" content="telephone=no">
+<meta name="description" content="《翁法罗斯战记》1.0 逐火地下城 · 开篇试玩版（免费同人福利小游戏，无任何充值入口）">
+<title>翁法罗斯战记 1.0 · 逐火地下城</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23061a14'/%3E%3Cpath d='M16 4c7 0 12 5 12 12S23 28 16 28 4 23 4 16 9 4 16 4z' fill='%235fe3b0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+
+  <div class="rotate-hint" id="rotateHint">
+    <span>建议横屏握持「千夜浮梦叶」，逐火手感更佳</span>
+    <button class="hint-close" id="rotateClose" type="button">知道了</button>
+  </div>
+
+  <div class="device">
+    <div class="device-top">
+      <div class="brand"><span class="brand-leaf">◈</span><span class="brand-name">千夜浮梦叶</span></div>
+      <div class="gauges">
+        <div class="gauge"><span class="g-ico">☀</span>
+          <div class="g-track"><i style="width:100%"></i></div>
+          <span class="g-txt">光合 100%</span>
+        </div>
+        <div class="gauge fat"><span class="g-ico">✧</span>
+          <div class="g-track"><i style="width:100%"></i></div>
+          <span class="g-txt">疲劳 100%</span>
+        </div>
+      </div>
+      <button class="mute-btn" id="btnMute" type="button" title="8-bit 音效开关">♪</button>
+    </div>
+
+    <div class="device-body">
+      <div class="screen-shell folded" id="screenShell">
+        <canvas id="stage" width="1280" height="720"></canvas>
+
+        <div class="overlay" id="overlay">
+          <div class="panel" id="panel"></div>
+        </div>
+
+        <div class="toast" id="toast"></div>
+        <div class="screen-gloss"></div>
+
+        <div class="boot" id="boot">
+          <div class="boot-leaf">
+            <svg viewBox="0 0 72 72" width="74" height="74" aria-hidden="true">
+              <defs>
+                <linearGradient id="leafGrad" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#c9ffe9"/>
+                  <stop offset="0.45" stop-color="#57e0ae"/>
+                  <stop offset="1" stop-color="#1d7d5f"/>
+                </linearGradient>
+              </defs>
+              <path d="M36 5C52 14 62 27 62 40c0 16-11 27-26 27S10 56 10 40C10 27 20 14 36 5z"
+                    fill="none" stroke="url(#leafGrad)" stroke-width="2.4"/>
+              <path d="M36 9V64" stroke="url(#leafGrad)" stroke-width="1.4" opacity=".8"/>
+              <path d="M36 22L21 33M36 30L20 43M36 22L51 33M36 30L52 43M36 40L26 51M36 40L46 51"
+                    stroke="url(#leafGrad)" stroke-width="1" opacity=".55"/>
+              <circle cx="36" cy="9" r="2.4" fill="#eafff8"/>
+            </svg>
+          </div>
+          <div class="boot-hint" id="bootHint">翡翠固光正在汇聚…</div>
+          <div class="boot-prog"><i id="bootBar"></i></div>
+        </div>
+      </div>
+
+      <div class="pad pad-left" id="padLeft">
+        <div class="stick-wrap">
+          <div class="stick-base" id="stickBase">
+            <div class="stick-knob" id="stickKnob"></div>
+          </div>
+        </div>
+        <span class="pad-label">移动</span>
+        <div class="wasd" aria-hidden="true"><i>W</i><i>A</i><i>S</i><i>D</i></div>
+      </div>
+
+      <div class="pad pad-right" id="padRight">
+        <button class="ck ck-atk" data-key="atk" type="button"><b>J</b><span>普攻</span></button>
+        <button class="ck ck-jump" data-key="jump" type="button"><b>K</b><span>跳跃</span></button>
+        <button class="ck ck-s1" data-key="s1" type="button"><b>U</b><span>技能1</span></button>
+        <button class="ck ck-s2" data-key="s2" type="button"><b>I</b><span>技能2</span></button>
+      </div>
+
+      <div class="deck-mid" id="deckMid"></div>
+    </div>
+  </div>
+</div>
+
+<script src="js/manifest-data.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/assets.js"></script>
+<script src="js/fx.js"></script>
+<script src="js/game.js"></script>
+<script src="js/combat.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/card.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,10 @@
+【把聊天里刚生成的 7 张像素图右键/长按保存到本目录（assets/generated/），按顺序重命名即可自动对齐 manifest.json】
+
+第 1 张（紫黑铠甲持杖黑潮怪）        ->  monster_blacktide.png
+第 2 张（密林抱书慌张小昔涟）          ->  cyrene_forest_scared.png
+第 3 张（左右并排灰斗篷男女旅人+♂/♀）  ->  player_travelers_pair.png
+   ※ 说明：左半边为男主（带蓝♂）、右半边为女主（带粉♀）。dsh 可直接在 Canvas 里按左右各 50% 裁切渲染；进入地图战斗时去掉顶部 25% 区域即可只保留干净人物小人！
+第 4 张（哀丽秘榭外围幽暗密林背景）    ->  bg_forest.jpg
+第 5 张（哀丽秘榭温暖树屋/空树屋背景） ->  bg_treehouse.jpg
+第 6 张（奥赫玛黄金日落城门背景）      ->  bg_okhema.jpg
+第 7 张（选项二静谧村镇黄昏油灯结局）  ->  ending_peaceful.jpg
