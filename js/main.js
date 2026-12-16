@@ -390,6 +390,7 @@
     bootHint = document.getElementById('bootHint');
 
     VG.save.load();
+    if (VG.v11 && VG.v11.init) VG.v11.init();
     VG.audio.init();
     var muteBtn = document.getElementById('btnMute');
     function syncMute() {

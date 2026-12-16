@@ -1,0 +1,418 @@
+/* 《翁法罗斯战记 1.1 · 三国首更》核心数值与系统逻辑 */
+(function () {
+  'use strict';
+  var VG = (window.VG = window.VG || {});
+  var KEY_V11 = 'valoros.save.v11';
+
+  var EXTRA_BADGES = [
+    { id: 'castorice_trial', name: '冥龙初鸣 · 遐蝶' },
+    { id: 'pink_mithril', name: '林地粉光 · 黎明秘银' },
+    { id: 'boss_clear', name: '军阵破敌 · 重甲头目' },
+    { id: 'first_gold', name: '千分之七 · 神兵出金' },
+    { id: 'anvil_shatter', name: '火候差一点 · 碎武之痛' },
+    { id: 'border_warn', name: '三国边界 · 暂不支持' },
+    { id: 'forum_post', name: '梦叶手绘 · 论坛留墨' }
+  ];
+
+  var DEFAULT_STATE = function () {
+    return {
+      seenNotice: false,
+      photo: 100,
+      fatigue: 100,
+      coins: 3600,          // 开局赠送 3600 奥赫玛金币，可直接体验一次十连 + 杂货摊/铁砧
+      mats: {
+        blacktide_shard: 12,
+        dawn_mithril: 0
+      },
+      items: {
+        red_potion: 3,
+        honey_fatigue: 1,
+        revive_coin: 2,
+        protect_charm: 1
+      },
+      /* 武器强化与专武库 */
+      weapons: {
+        starter: { id: 'starter', name: '新手逐火武器', rarity: 3, plus: 0, refine: 1, atk: 10 }
+      },
+      equippedId: 'starter',
+      /* 神兵祈愿保底状态 */
+      gacha: {
+        targetId: 'w_phainon',
+        pity: 0,
+        guaranteed: false,
+        totalPulls: 0,
+        goldCount: 0
+      },
+      /* 论坛自定义帖子与点赞 */
+      userPosts: [],
+      likedIds: {},
+      stats: {
+        shatters: 0,
+        bossClears: 0,
+        gatherRuns: 0,
+        auctionEarned: 0
+      }
+    };
+  };
+
+  var SYS = (VG.v11 = {
+    s: DEFAULT_STATE(),
+    lastBlacksmithMsg: '“把武器放上铁砧吧，+10 以内稳当得很，+10 以上嘛……嘿嘿。”',
+    currentStage: 'prologue', // prologue | forest_gather | frontline | boss_armored
+
+    init: function () {
+      // 注册 1.1 扩展徽章
+      if (VG.BADGES) {
+        var existing = {};
+        for (var i = 0; i < VG.BADGES.length; i++) existing[VG.BADGES[i].id] = true;
+        for (var j = 0; j < EXTRA_BADGES.length; j++) {
+          if (!existing[EXTRA_BADGES[j].id]) VG.BADGES.push(EXTRA_BADGES[j]);
+        }
+      }
+      SYS.load();
+      SYS.bindTopGauges();
+      SYS.syncGauges();
+    },
+
+    load: function () {
+      try {
+        var raw = localStorage.getItem(KEY_V11);
+        if (raw) {
+          var o = JSON.parse(raw);
+          if (o && typeof o === 'object') {
+            var base = DEFAULT_STATE();
+            SYS.s = Object.assign(base, o);
+            SYS.s.mats = Object.assign(base.mats, o.mats || {});
+            SYS.s.items = Object.assign(base.items, o.items || {});
+            SYS.s.gacha = Object.assign(base.gacha, o.gacha || {});
+            SYS.s.stats = Object.assign(base.stats, o.stats || {});
+            SYS.s.weapons = Object.assign(base.weapons, o.weapons || {});
+            if (!Array.isArray(SYS.s.userPosts)) SYS.s.userPosts = [];
+            if (!SYS.s.likedIds) SYS.s.likedIds = {};
+          }
+        }
+      } catch (e) { /* ignore */ }
+    },
+
+    save: function () {
+      try { localStorage.setItem(KEY_V11, JSON.stringify(SYS.s)); } catch (e) { /* ignore */ }
+      SYS.syncGauges();
+    },
+
+    bindTopGauges: function () {
+      var gp = document.getElementById('gaugePhoto');
+      var gf = document.getElementById('gaugeFatigue');
+      if (gp && !gp._v11Bound) {
+        gp._v11Bound = true;
+        gp.addEventListener('pointerdown', function (ev) {
+          ev.stopPropagation();
+          VG.audio && VG.audio.unlock();
+          if (SYS.s.photo >= 100) {
+            VG.ui && VG.ui.toast('☀ 浮梦叶已晒满日光，元素力充盈（100%）', 1800, 'jade');
+            return;
+          }
+          SYS.s.photo = Math.min(100, SYS.s.photo + 25);
+          SYS.save();
+          VG.audio && VG.audio.warmScale(2);
+          VG.ui && VG.ui.toast('☀ 挂在腰间晒了会儿太阳，光合蓄能 +25%！', 1800, 'jade');
+        });
+      }
+      if (gf && !gf._v11Bound) {
+        gf._v11Bound = true;
+        gf.addEventListener('pointerdown', function (ev) {
+          ev.stopPropagation();
+          VG.audio && VG.audio.unlock();
+          if (SYS.s.fatigue < 100 && SYS.s.items.honey_fatigue > 0) {
+            SYS.useItem('honey_fatigue');
+          } else {
+            VG.ui && VG.ui.toast('✧ 当前每日疲劳 ' + SYS.s.fatigue + '%（可在奇美拉杂货摊买蜜麦疲劳药恢复）', 2200);
+          }
+        });
+      }
+    },
+
+    syncGauges: function () {
+      var pb = document.getElementById('photoBar'), pt = document.getElementById('photoTxt');
+      var fb = document.getElementById('fatigueBar'), ft = document.getElementById('fatigueTxt');
+      if (pb) pb.style.width = Math.max(0, Math.min(100, SYS.s.photo)) + '%';
+      if (pt) pt.textContent = '光合 ' + Math.round(SYS.s.photo) + '%';
+      if (fb) fb.style.width = Math.max(0, Math.min(100, SYS.s.fatigue)) + '%';
+      if (ft) ft.textContent = '疲劳 ' + Math.round(SYS.s.fatigue) + '%';
+    },
+
+    /* 获取当前装备武器与战力加成 */
+    getEquipped: function () {
+      var w = SYS.s.weapons[SYS.s.equippedId];
+      if (!w) {
+        SYS.s.equippedId = 'starter';
+        w = SYS.s.weapons.starter;
+      }
+      return w;
+    },
+
+    getCombatBonus: function () {
+      var w = SYS.getEquipped();
+      // 专精五较专精一提升不足两成：R1=1.00, R2=1.045, R3=1.09, R4=1.135, R5=1.18
+      var refMul = 1 + (Math.max(1, Math.min(5, w.refine || 1)) - 1) * 0.045;
+      var plusMul = 1 + (w.plus || 0) * 0.06;
+      var baseMul = w.rarity === 5 ? 1.25 : 1.0;
+      return {
+        weapon: w,
+        dmgMul: baseMul * refMul * plusMul,
+        powerScore: Math.round(5200 + (w.atk || 10) * 95 * refMul * plusMul + (SYS.s.gacha.goldCount * 120) + (SYS.s.stats.bossClears * 240))
+      };
+    },
+
+    refineText: function (r) {
+      return ['专精一', '专精二', '专精三', '专精四', '专精五'][Math.max(0, Math.min(4, (r || 1) - 1))];
+    },
+
+    /* 消耗疲劳与光合出征 */
+    canEnterStage: function (stageId) {
+      var st = SYS.getStage(stageId);
+      if (!st) return { ok: true };
+      if (SYS.s.fatigue < st.fatigueCost) {
+        return { ok: false, msg: '今日疲劳不足（需 ' + st.fatigueCost + '%），喝瓶蜜麦疲劳药再上吧！' };
+      }
+      if (SYS.s.photo < st.photoCost) {
+        return { ok: false, msg: '叶片光合不足（需 ' + st.photoCost + '%），点顶栏「☀ 光合」晒晒太阳！' };
+      }
+      return { ok: true, stage: st };
+    },
+
+    consumeStageCost: function (stageId) {
+      var st = SYS.getStage(stageId);
+      if (!st) return;
+      SYS.s.fatigue = Math.max(0, SYS.s.fatigue - st.fatigueCost);
+      SYS.s.photo = Math.max(0, SYS.s.photo - st.photoCost);
+      SYS.save();
+    },
+
+    getStage: function (stageId) {
+      var arr = VG.v11Data.stages;
+      for (var i = 0; i < arr.length; i++) if (arr[i].id === stageId) return arr[i];
+      return null;
+    },
+
+    /* 商店购买与使用道具 */
+    buyShopItem: function (itemId) {
+      var list = VG.v11Data.shopItems;
+      var item = null;
+      for (var i = 0; i < list.length; i++) if (list[i].id === itemId) item = list[i];
+      if (!item) return { ok: false, msg: '商品不存在' };
+      if (SYS.s.coins < item.price) return { ok: false, msg: '奥赫玛金币不足（需 ' + item.price + '）' };
+      SYS.s.coins -= item.price;
+      if (item.matId) {
+        SYS.s.mats[item.matId] = (SYS.s.mats[item.matId] || 0) + (item.qty || 1);
+      } else {
+        SYS.s.items[item.id] = (SYS.s.items[item.id] || 0) + 1;
+      }
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      return { ok: true, msg: '奇美拉欢快收钱：获得 ' + item.name + '！' };
+    },
+
+    useItem: function (itemId) {
+      if ((SYS.s.items[itemId] || 0) <= 0) {
+        VG.ui && VG.ui.toast('背包里没有该物品了', 1500);
+        return false;
+      }
+      if (itemId === 'honey_fatigue') {
+        SYS.s.items.honey_fatigue--;
+        SYS.s.fatigue = Math.min(100, SYS.s.fatigue + 35);
+        SYS.save();
+        VG.audio && VG.audio.warmScale(3);
+        VG.ui && VG.ui.toast('🍯 喝下蜜麦疲劳药，每日疲劳 +35%！', 1800, 'jade');
+        return true;
+      }
+      return false;
+    },
+
+    /* 奥赫玛工坊铁砧强化 */
+    getEnhanceInfo: function (w) {
+      var lv = w.plus || 0;
+      var coinCost = 100 + lv * 75;
+      var shardCost = 2 + Math.floor(lv / 2);
+      var rate = lv < 5 ? 0.95 : lv < 8 ? 0.80 : lv < 10 ? 0.65 : lv < 12 ? 0.45 : 0.30;
+      var canShatter = lv >= 10;
+      return { lv: lv, coinCost: coinCost, shardCost: shardCost, rate: rate, canShatter: canShatter, max: lv >= 15 };
+    },
+
+    enhanceWeapon: function (useProtect) {
+      var w = SYS.getEquipped();
+      var info = SYS.getEnhanceInfo(w);
+      if (info.max) return { ok: false, msg: '已达当前版本强化上限（+15）！' };
+      if (SYS.s.coins < info.coinCost) return { ok: false, msg: '奥赫玛金币不足（需 ' + info.coinCost + '）' };
+      if ((SYS.s.mats.blacktide_shard || 0) < info.shardCost) return { ok: false, msg: '黑潮晶屑不足（需 ' + info.shardCost + ' 枚）' };
+
+      var protectedRun = false;
+      if (info.canShatter && useProtect) {
+        if ((SYS.s.items.protect_charm || 0) <= 0) return { ok: false, msg: '强化保护符不足，请去奇美拉杂货摊购买' };
+        SYS.s.items.protect_charm--;
+        protectedRun = true;
+      }
+
+      SYS.s.coins -= info.coinCost;
+      SYS.s.mats.blacktide_shard -= info.shardCost;
+
+      var roll = Math.random();
+      if (roll <= info.rate) {
+        w.plus = (w.plus || 0) + 1;
+        SYS.lastBlacksmithMsg = '“铛！火候正好，' + w.name + ' 晋升至 +' + w.plus + '！”';
+        SYS.save();
+        VG.audio && VG.audio.fanfare();
+        VG.fx && VG.fx.flashScreen('rgba(255,220,130,.55)', 0.2);
+        return { ok: true, success: true, msg: '强化成功！' + w.name + ' +' + w.plus };
+      } else {
+        if (info.canShatter && !protectedRun) {
+          w.plus = 0;
+          SYS.s.stats.shatters++;
+          SYS.lastBlacksmithMsg = '“叮！碎了，火候差一点，下次一定成！”';
+          VG.save && VG.save.unlock('anvil_shatter');
+          SYS.save();
+          VG.audio && VG.audio.hit(true);
+          VG.fx && VG.fx.shakeScreen(7, 0.38);
+          VG.fx && VG.fx.flashScreen('rgba(255,80,80,.45)', 0.24);
+          return { ok: true, success: false, shattered: true, msg: '叮！碎了！强化归零（解锁徽章：火候差一点）' };
+        } else {
+          SYS.lastBlacksmithMsg = protectedRun
+            ? '“哎呀手滑了！好在强化保护符护住了器胚，强化等级保住了。”'
+            : '“火候差了一点，好在 +10 以内不会碎，再来！”';
+          SYS.save();
+          VG.audio && VG.audio.back();
+          return { ok: true, success: false, shattered: false, msg: protectedRun ? '强化失败，保护符生效保住了 +' + w.plus : '强化失败（+10 以内安全不碎）' };
+        }
+      }
+    },
+
+    /* 逐火神兵祈愿（0.7% 出率 / 80 小保底 / 160 大保底 / 专精五） */
+    pullGacha: function (count) {
+      var cost = count * 300;
+      if (SYS.s.coins < cost) return { ok: false, msg: '奥赫玛金币不足（需 ' + cost + ' 金币，去刷图或卖材料攒攒吧）' };
+      SYS.s.coins -= cost;
+
+      var results = [];
+      var sigs = VG.v11Data.sigWeapons;
+      var target = sigs[0];
+      for (var t = 0; t < sigs.length; t++) if (sigs[t].id === SYS.s.gacha.targetId) target = sigs[t];
+
+      for (var i = 0; i < count; i++) {
+        SYS.s.gacha.pity++;
+        SYS.s.gacha.totalPulls++;
+        // 0.7% 基础概率，第 70 抽后微升，80 抽必出金
+        var rate = 0.007;
+        if (SYS.s.gacha.pity >= 70) rate = 0.007 + (SYS.s.gacha.pity - 69) * 0.06;
+        var isGold = SYS.s.gacha.pity >= 80 || Math.random() < rate;
+
+        if (isGold) {
+          SYS.s.gacha.pity = 0;
+          SYS.s.gacha.goldCount++;
+          var picked = null;
+          if (SYS.s.gacha.guaranteed || Math.random() < 0.5) {
+            picked = target;
+            SYS.s.gacha.guaranteed = false;
+          } else {
+            var others = sigs.filter(function (x) { return x.id !== target.id; });
+            picked = others[Math.floor(Math.random() * others.length)] || target;
+            SYS.s.gacha.guaranteed = true;
+          }
+          var owned = SYS.s.weapons[picked.id];
+          var note = '';
+          if (!owned) {
+            SYS.s.weapons[picked.id] = {
+              id: picked.id, classId: picked.classId, name: picked.name,
+              rarity: 5, plus: 0, refine: 1, atk: picked.atk, theme: picked.theme
+            };
+            SYS.s.equippedId = picked.id;
+            note = 'NEW · 已自动装备';
+          } else if (owned.refine < 5) {
+            owned.refine++;
+            note = '叠炼至 ' + SYS.refineText(owned.refine);
+          } else {
+            SYS.s.coins += 600;
+            note = '满精溢出 · 返 600 金币';
+          }
+          VG.save && VG.save.unlock('first_gold');
+          results.push({ rarity: 5, name: picked.name, note: note, offBanner: picked.id !== target.id });
+        } else if (Math.random() < 0.12) {
+          var p4 = VG.v11Data.pool4[Math.floor(Math.random() * VG.v11Data.pool4.length)];
+          SYS.s.coins += p4.coinsBack;
+          SYS.s.mats.blacktide_shard += 1;
+          results.push({ rarity: 4, name: p4.name, note: '分解得晶屑×1+' + p4.coinsBack + '币' });
+        } else {
+          var p3 = VG.v11Data.pool3[Math.floor(Math.random() * VG.v11Data.pool3.length)];
+          SYS.s.coins += p3.coinsBack;
+          results.push({ rarity: 3, name: p3.name, note: '+' + p3.coinsBack + '币' });
+        }
+      }
+
+      SYS.save();
+      var hasGold = results.some(function (r) { return r.rarity === 5; });
+      if (hasGold) {
+        VG.audio && VG.audio.fanfare();
+        VG.fx && VG.fx.flashScreen('rgba(255,220,115,.65)', 0.35);
+      } else {
+        VG.audio && VG.audio.confirm();
+      }
+      return { ok: true, results: results, hasGold: hasGold };
+    },
+
+    /* 拍卖行出售（5% 奇美拉税） */
+    sellAuction: function (key, qty, toHawke) {
+      var cfg = VG.v11Data.auctionPrices[key];
+      if (!cfg) return { ok: false, msg: '无效物品' };
+      var isMat = key !== 'red_potion';
+      var have = isMat ? (SYS.s.mats[key] || 0) : (SYS.s.items[key] || 0);
+      if (have < qty) return { ok: false, msg: '持有数量不足' };
+
+      if (isMat) SYS.s.mats[key] -= qty;
+      else SYS.s.items[key] -= qty;
+
+      var gross = (toHawke ? cfg.hawke : cfg.base) * qty;
+      var tax = toHawke ? 0 : Math.ceil(gross * 0.05);
+      var net = gross - tax;
+      SYS.s.coins += net;
+      SYS.s.stats.auctionEarned += net;
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      if (toHawke) {
+        return { ok: true, msg: '奸商霍克嘿嘿一笑压价收走，仅到手 ' + net + ' 金币…' };
+      }
+      return { ok: true, msg: '迷迷空间锚点交割完成！售得 ' + gross + ' 金币（扣 5% 税 ' + tax + '），实收 ' + net + ' 金币！' };
+    },
+
+    /* 梦叶论坛发帖与点赞 */
+    getAllPosts: function () {
+      return SYS.s.userPosts.concat(VG.v11Data.presetPosts);
+    },
+
+    addForumPost: function (text, doodleDataUrl) {
+      var clean = (text || '').trim().slice(0, 140);
+      if (!clean && !doodleDataUrl) return { ok: false, msg: '写点字或画个涂鸦再发帖吧！' };
+      var post = {
+        id: 'u_' + Date.now(),
+        author: (VG.save && VG.save.name) || '无火旅人',
+        region: '三国联机',
+        time: '刚刚',
+        body: clean || '（附手绘一幅）',
+        doodleUrl: doodleDataUrl || '',
+        likes: 1,
+        replies: [
+          { author: '爱吃蜜麦面包的桃子♪', text: '前排围观大佬手写新帖，贴贴♪' }
+        ]
+      };
+      SYS.s.userPosts.unshift(post);
+      if (SYS.s.userPosts.length > 12) SYS.s.userPosts.pop();
+      VG.save && VG.save.unlock('forum_post');
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      return { ok: true, post: post };
+    },
+
+    toggleLike: function (postId) {
+      SYS.s.likedIds[postId] = !SYS.s.likedIds[postId];
+      SYS.save();
+      return !!SYS.s.likedIds[postId];
+    }
+  });
+})();

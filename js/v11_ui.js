@@ -1,0 +1,579 @@
+/* 《翁法罗斯战记 1.1 · 三国首更》奥赫玛主城与扩展交互界面 */
+(function () {
+  'use strict';
+  var VG = (window.VG = window.VG || {});
+  var UI11 = (VG.v11ui = {});
+
+  function el(tag, cls, txt) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    return e;
+  }
+
+  function btn(label, onClick, cls, icon) {
+    var b = el('button', 'btn ' + (cls || ''));
+    if (icon) b.appendChild(el('span', 'btn-ico', icon));
+    b.appendChild(el('span', 'btn-label', label));
+    b.addEventListener('pointerdown', function (ev) {
+      ev.stopPropagation();
+      ev.preventDefault();
+      VG.audio && VG.audio.unlock();
+      VG.audio && VG.audio.ui();
+      if (onClick) onClick(ev);
+      VG.audio && VG.audio.vibrate(15);
+    });
+    b.addEventListener('click', function (ev) { ev.preventDefault(); });
+    return b;
+  }
+
+  /* ---------------- 1.1 更新接引告示 ---------------- */
+  UI11.showUpdateNotice = function (force) {
+    if (!force && VG.v11.s.seenNotice) return;
+    VG.v11.s.seenNotice = true;
+    VG.v11.save();
+
+    var old = document.querySelector('.v11-modal');
+    if (old) old.remove();
+
+    var modal = el('div', 'v11-modal');
+    var box = el('div', 'v11-modal-box');
+    box.appendChild(el('div', 'scene-tag gold', '三国浅脉接引完毕 · 1.1 更新告示'));
+    box.appendChild(el('h3', 'sub-title', '《翁法罗斯战记》1.1「三国首更」已实装'));
+    var list = el('div', 'sub-scroll');
+    list.style.maxHeight = '260px';
+    VG.v11Data.updateNotes.forEach(function (note) {
+      list.appendChild(el('div', 'v11-card', note));
+    });
+    box.appendChild(list);
+    var act = el('div', 'panel-actions');
+    act.style.marginTop = '10px';
+    act.appendChild(btn('收下 3600 开荒金币 · 进入奥赫玛', function () {
+      modal.remove();
+      VG.audio && VG.audio.confirm();
+    }, 'primary big', '✦'));
+    box.appendChild(act);
+    modal.appendChild(box);
+    modal.addEventListener('pointerdown', function (ev) {
+      if (ev.target === modal) modal.remove();
+    });
+    document.body.appendChild(modal);
+  };
+
+  /* ---------------- 极境记忆留影（高清立绘鉴赏） ---------------- */
+  UI11.showHdPreview = function (classId) {
+    var m = VG.game.manifest;
+    var c = null;
+    for (var i = 0; i < m.assets.classes_1_0.length; i++) {
+      if (m.assets.classes_1_0[i].id === classId) c = m.assets.classes_1_0[i];
+    }
+    if (!c) return;
+    var sig = null;
+    for (var j = 0; j < VG.v11Data.sigWeapons.length; j++) {
+      if (VG.v11Data.sigWeapons[j].classId === classId) sig = VG.v11Data.sigWeapons[j];
+    }
+
+    var old = document.querySelector('.v11-modal');
+    if (old) old.remove();
+
+    var modal = el('div', 'v11-modal');
+    var box = el('div', 'v11-modal-box');
+    box.appendChild(el('div', 'scene-tag star', '极境记忆留影 · 高清鉴赏'));
+
+    var grid = el('div', 'hd-preview-grid');
+    grid.style.marginTop = '8px';
+    var img = el('img', 'hd-preview-img');
+    img.src = c.portrait_hd;
+    img.alt = c.name;
+    grid.appendChild(img);
+
+    var info = el('div', '');
+    var h = el('div', 'sub-title', c.name + ' · ' + c.demo_hero);
+    h.style.color = c.theme_color;
+    info.appendChild(h);
+    info.appendChild(el('p', 'v11-muted', c.demo_caption));
+    if (sig) {
+      var sc = el('div', 'v11-card gold');
+      sc.style.marginTop = '8px';
+      sc.appendChild(el('div', 'hub-equip-name gold', '★ 专属神兵：' + sig.name));
+      sc.appendChild(el('div', 'v11-muted', sig.fxDesc));
+      sc.appendChild(el('div', 'v11-muted', '「' + sig.lore + '」'));
+      info.appendChild(sc);
+    }
+    grid.appendChild(info);
+    box.appendChild(grid);
+
+    var act = el('div', 'panel-actions');
+    act.style.marginTop = '10px';
+    act.appendChild(btn('重播极境演示特效', function () {
+      modal.remove();
+      VG.fx && VG.fx.startDemo(classId, 2.2);
+      VG.audio && VG.audio.confirm();
+    }, 'primary', '▶'));
+    act.appendChild(btn('关闭留影', function () { modal.remove(); }, 'ghost'));
+    box.appendChild(act);
+    modal.appendChild(box);
+    modal.addEventListener('pointerdown', function (ev) { if (ev.target === modal) modal.remove(); });
+    document.body.appendChild(modal);
+  };
+
+  /* ---------------- 奥赫玛主城 1.1 枢纽 ---------------- */
+  UI11.buildOkhemaHub = function (panel) {
+    panel.innerHTML = '';
+    panel.className = 'panel';
+    VG.v11.syncGauges();
+
+    var s = VG.v11.s;
+    var bonus = VG.v11.getCombatBonus();
+    var eq = bonus.weapon;
+
+    var wrap = el('div', 'hub-wrap');
+
+    // 顶栏资源条
+    var header = el('div', 'hub-header');
+    var tb = el('div', 'hub-title-box');
+    tb.appendChild(el('span', 'sub-title', '前线城邦 · 奥赫玛'));
+    tb.appendChild(el('span', 'hub-ver-tag', '1.1 三国首更'));
+    header.appendChild(tb);
+
+    var res = el('div', 'hub-res-bar');
+    res.appendChild(el('span', 'res-pill gold', '💰 ' + s.coins + ' 金币'));
+    res.appendChild(el('span', 'res-pill purple', '💎 晶屑 ' + (s.mats.blacktide_shard || 0)));
+    res.appendChild(el('span', 'res-pill pink', '✦ 秘银 ' + (s.mats.dawn_mithril || 0)));
+    res.appendChild(el('span', 'res-pill', '🧪 红药 ' + (s.items.red_potion || 0)));
+    header.appendChild(res);
+    wrap.appendChild(header);
+
+    // 当前装备与战力条
+    var eqBar = el('div', 'hub-equip-strip');
+    var eqLeft = el('span', '');
+    eqLeft.appendChild(el('span', '', '当前武器：'));
+    var eqNm = el('span', 'hub-equip-name ' + (eq.rarity === 5 ? 'gold' : ''), eq.name + (eq.plus ? ' +' + eq.plus : '') + (eq.rarity === 5 ? ' [' + VG.v11.refineText(eq.refine) + ']' : ''));
+    eqLeft.appendChild(eqNm);
+    eqBar.appendChild(eqLeft);
+    eqBar.appendChild(el('span', '', '战力评估 ' + bonus.powerScore + ' · 伤害倍率 ×' + bonus.dmgMul.toFixed(2)));
+    wrap.appendChild(eqBar);
+
+    // 八大核心功能网格
+    var grid = el('div', 'hub-grid');
+    var tiles = [
+      { ico: '⚔', name: '出征副本', desc: '安全林地摸粉矿 / 黑潮前线 / 重甲头目四人演兵', cls: 'accent-gold', fn: function () { UI11.renderStages(panel); } },
+      { ico: '✦', name: '神兵祈愿', desc: '0.7% 五职业专武池 · 80/160 保底 · 专精五', cls: 'accent-purple', fn: function () { UI11.renderGacha(panel); } },
+      { ico: '⚒', name: '工坊铁砧', desc: '晶屑强化武器 · +10 以上失败碎武！', cls: 'accent-gold', fn: function () { UI11.renderAnvil(panel); } },
+      { ico: '🛒', name: '奇美拉杂货', desc: '止血红药 / 蜜麦疲劳药 / 复活币 / 保护符', cls: '', fn: function () { UI11.renderShop(panel); } },
+      { ico: '⚖', name: '迷迷拍卖行', desc: '空间锚点高价变现 · 5% 税 · 拒当冤大头', cls: 'accent-pink', fn: function () { UI11.renderAuction(panel); } },
+      { ico: '✎', name: '梦叶论坛', desc: '手写涂鸦发帖 · 围观甘雨双金与风神热帖', cls: '', fn: function () { UI11.renderForum(panel); } },
+      { ico: '🏆', name: '榜单与公会', desc: '三国天梯总榜 · 千岩演兵营与西风小队', cls: '', fn: function () { UI11.renderBoard(panel); } },
+      { ico: '🗺', name: '出境探索', desc: '试着携带浮梦叶跨出须弥、璃月、蒙德边界', cls: '', fn: function () { UI11.triggerBorderWarning(); } }
+    ];
+
+    tiles.forEach(function (t) {
+      var card = el('button', 'hub-tile ' + t.cls);
+      card.type = 'button';
+      var top = el('div', 'hub-tile-top');
+      top.appendChild(el('span', '', t.name));
+      top.appendChild(el('span', 'hub-tile-ico', t.ico));
+      card.appendChild(top);
+      card.appendChild(el('div', 'hub-tile-desc', t.desc));
+      card.addEventListener('pointerdown', function (ev) {
+        ev.stopPropagation();
+        ev.preventDefault();
+        VG.audio && VG.audio.unlock();
+        VG.audio && VG.audio.ui();
+        t.fn();
+      });
+      grid.appendChild(card);
+    });
+    wrap.appendChild(grid);
+
+    // 底部快捷操作（保留 1.0 空树屋 / 战绩卡 / 重选）
+    var foot = el('div', 'hub-foot-actions');
+    foot.appendChild(btn('折返空树屋', function () { VG.audio.back(); VG.game.enter('empty'); }, 'ghost small', '⌂'));
+    foot.appendChild(btn('战绩留念卡', function () { VG.audio.confirm(); VG.game.enter('card'); }, 'primary small', '▤'));
+    foot.appendChild(btn('切换职业 / 冥镰使', function () { VG.game.enter('classes'); }, 'ghost small', '↺'));
+    foot.appendChild(btn('1.1 告示', function () { UI11.showUpdateNotice(true); }, 'ghost small', '📜'));
+    wrap.appendChild(foot);
+
+    panel.appendChild(wrap);
+    UI11.showUpdateNotice(false);
+  };
+
+  function makeSubHeader(panel, title) {
+    panel.innerHTML = '';
+    panel.className = 'panel';
+    var wrap = el('div', 'sub-wrap');
+    var head = el('div', 'sub-head');
+    head.appendChild(el('span', 'sub-title', title));
+    head.appendChild(btn('返回奥赫玛', function () { UI11.buildOkhemaHub(panel); }, 'ghost small', '←'));
+    wrap.appendChild(head);
+    panel.appendChild(wrap);
+    return wrap;
+  }
+
+  /* ---------------- 1. 出征副本选择 ---------------- */
+  UI11.renderStages = function (panel) {
+    var wrap = makeSubHeader(panel, '⚔ 奥赫玛出征 · 选择战区');
+    wrap.appendChild(el('div', 'v11-muted', '当前疲劳 ' + VG.v11.s.fatigue + '% · 光合 ' + VG.v11.s.photo + '%（点击顶栏☀可晒太阳蓄能，杂货摊可购蜜麦疲劳药）'));
+    var list = el('div', 'sub-scroll');
+    VG.v11Data.stages.forEach(function (st) {
+      var card = el('div', 'v11-card ' + (st.id === 'boss_armored' ? 'gold' : st.id === 'forest_gather' ? 'pink' : ''));
+      var r1 = el('div', 'v11-row');
+      r1.appendChild(el('strong', '', st.name));
+      r1.appendChild(el('span', 'res-pill', st.tag));
+      card.appendChild(r1);
+      card.appendChild(el('div', 'v11-muted', st.desc));
+      var r2 = el('div', 'v11-row');
+      r2.appendChild(el('span', 'v11-muted', '消耗：疲劳 ' + st.fatigueCost + '% · 光合 ' + st.photoCost + '% ｜ 掉落：' + st.rewards));
+      r2.appendChild(btn('立刻出征', function () {
+        var chk = VG.v11.canEnterStage(st.id);
+        if (!chk.ok) { VG.ui.toast(chk.msg, 2400, 'pink'); return; }
+        VG.v11.consumeStageCost(st.id);
+        VG.v11.currentStage = st.id;
+        VG.audio.confirm();
+        VG.game.enter('combat');
+      }, 'primary small', '⚔'));
+      card.appendChild(r2);
+      list.appendChild(card);
+    });
+    wrap.appendChild(list);
+  };
+
+  /* ---------------- 2. 奥赫玛工坊铁砧 ---------------- */
+  var useProtectFlag = false;
+  UI11.renderAnvil = function (panel) {
+    var wrap = makeSubHeader(panel, '⚒ 奥赫玛工坊铁砧 · 武器强化');
+    var s = VG.v11.s;
+    var w = VG.v11.getEquipped();
+    var info = VG.v11.getEnhanceInfo(w);
+
+    // 切换已拥有武器
+    var wRow = el('div', 'gacha-targets');
+    for (var id in s.weapons) {
+      (function (wp) {
+        var chip = el('button', 'gacha-chip' + (s.equippedId === wp.id ? ' on' : ''),
+          (wp.rarity === 5 ? '★ ' : '') + wp.name + (wp.plus ? ' +' + wp.plus : '') + (wp.rarity === 5 ? ' (' + VG.v11.refineText(wp.refine) + ')' : ''));
+        chip.type = 'button';
+        chip.addEventListener('pointerdown', function (ev) {
+          ev.stopPropagation();
+          s.equippedId = wp.id;
+          VG.v11.save();
+          UI11.renderAnvil(panel);
+        });
+        wRow.appendChild(chip);
+      })(s.weapons[id]);
+    }
+    wrap.appendChild(wRow);
+
+    var stage = el('div', 'anvil-stage');
+    var left = el('div', '');
+    left.appendChild(el('div', 'hub-equip-name ' + (w.rarity === 5 ? 'gold' : ''), w.name + (w.rarity === 5 ? ' · ' + VG.v11.refineText(w.refine) : '')));
+    left.appendChild(el('div', 'v11-muted', info.max
+      ? '已达 +15 巅峰强化！'
+      : '成功率 ' + Math.round(info.rate * 100) + '% ｜ 消耗：' + info.coinCost + ' 金币 + ' + info.shardCost + ' 黑潮晶屑（现有 ' + s.coins + ' 币 / ' + (s.mats.blacktide_shard || 0) + ' 晶屑）'));
+    if (info.canShatter) {
+      var warn = el('div', 'v11-muted', '⚠ 警告：+10 以上失败将直接碎武器归零！（现有保护符：' + (s.items.protect_charm || 0) + ' 张）');
+      warn.style.color = '#ff9d9d';
+      left.appendChild(warn);
+    }
+    stage.appendChild(left);
+    stage.appendChild(el('div', 'anvil-lvl', '+' + (w.plus || 0)));
+    wrap.appendChild(stage);
+
+    wrap.appendChild(el('div', 'anvil-quote', '奥赫玛铁匠：' + VG.v11.lastBlacksmithMsg));
+
+    var act = el('div', 'v11-row');
+    if (info.canShatter) {
+      act.appendChild(btn((useProtectFlag ? '☑ 已启用保护符' : '☐ 使用强化保护符') + ' (' + (s.items.protect_charm || 0) + ')', function () {
+        useProtectFlag = !useProtectFlag;
+        UI11.renderAnvil(panel);
+      }, 'ghost small'));
+    }
+    act.appendChild(btn(info.max ? '已满级' : '砸向铁砧强化！', function () {
+      var res = VG.v11.enhanceWeapon(useProtectFlag);
+      VG.ui.toast(res.msg, 2200, res.shattered ? 'pink' : res.success ? 'jade' : '');
+      UI11.renderAnvil(panel);
+    }, 'primary', '⚒'));
+    wrap.appendChild(act);
+  };
+
+  /* ---------------- 3. 奇美拉杂货摊 ---------------- */
+  UI11.renderShop = function (panel) {
+    var wrap = makeSubHeader(panel, '🛒 奇美拉杂货摊（剩余 ' + VG.v11.s.coins + ' 奥赫玛金币）');
+    var list = el('div', 'sub-scroll');
+    VG.v11Data.shopItems.forEach(function (it) {
+      var card = el('div', 'v11-card');
+      var r1 = el('div', 'v11-row');
+      var owned = it.matId ? (VG.v11.s.mats[it.matId] || 0) : (VG.v11.s.items[it.id] || 0);
+      r1.appendChild(el('strong', '', it.icon + ' ' + it.name + '（持有 ' + owned + '）'));
+      var rBtns = el('div', 'v11-row');
+      if (it.id === 'honey_fatigue' && owned > 0) {
+        rBtns.appendChild(btn('喝一瓶', function () {
+          VG.v11.useItem('honey_fatigue');
+          UI11.renderShop(panel);
+        }, 'ghost small'));
+      }
+      rBtns.appendChild(btn(it.price + ' 金币购买', function () {
+        var r = VG.v11.buyShopItem(it.id);
+        VG.ui.toast(r.msg, 1800, r.ok ? 'jade' : 'pink');
+        UI11.renderShop(panel);
+      }, 'primary small'));
+      r1.appendChild(rBtns);
+      card.appendChild(r1);
+      card.appendChild(el('div', 'v11-muted', it.desc));
+      list.appendChild(card);
+    });
+    wrap.appendChild(list);
+  };
+
+  /* ---------------- 4. 逐火神兵祈愿 ---------------- */
+  var lastPullResults = [];
+  UI11.renderGacha = function (panel) {
+    var wrap = makeSubHeader(panel, '✦ 逐火神兵祈愿（专武池 · 剩余 ' + VG.v11.s.coins + ' 金币）');
+    var g = VG.v11.s.gacha;
+
+    var banner = el('div', 'gacha-banner');
+    banner.appendChild(el('div', 'v11-muted',
+      '不抽角色、只抽五职业专武！出率 0.7%（千分之七）｜ 80 抽小保底出金，歪后下次必中定轨（160 大保底）｜ 专精五较专精一强度差不足两成。'));
+    banner.appendChild(el('div', 'v11-muted',
+      '当前水位：' + g.pity + ' / 80 抽 ｜ 大保底状态：' + (g.guaranteed ? '★ 下次出金必中定轨！' : '小保底 50%') + ' ｜ 累计出金：' + g.goldCount));
+
+    var tRow = el('div', 'gacha-targets');
+    VG.v11Data.sigWeapons.forEach(function (w) {
+      var chip = el('button', 'gacha-chip' + (g.targetId === w.id ? ' on' : ''), '定轨：' + w.name);
+      chip.type = 'button';
+      chip.addEventListener('pointerdown', function (ev) {
+        ev.stopPropagation();
+        g.targetId = w.id;
+        VG.v11.save();
+        UI11.renderGacha(panel);
+      });
+      tRow.appendChild(chip);
+    });
+    banner.appendChild(tRow);
+    wrap.appendChild(banner);
+
+    var act = el('div', 'v11-row');
+    act.appendChild(btn('单抽祈愿（300 金币）', function () {
+      var r = VG.v11.pullGacha(1);
+      if (!r.ok) { VG.ui.toast(r.msg, 2200, 'pink'); return; }
+      lastPullResults = r.results;
+      if (r.hasGold) VG.ui.toast('✦ 金光破空！获得五星逐火神兵！', 2600, 'jade');
+      UI11.renderGacha(panel);
+    }, 'ghost'));
+    act.appendChild(btn('十连祈愿（3000 金币）', function () {
+      var r = VG.v11.pullGacha(10);
+      if (!r.ok) { VG.ui.toast(r.msg, 2200, 'pink'); return; }
+      lastPullResults = r.results;
+      if (r.hasGold) VG.ui.toast('✦ 流星璀璨！十连出金啦！', 2800, 'jade');
+      UI11.renderGacha(panel);
+    }, 'primary', '✦'));
+    wrap.appendChild(act);
+
+    if (lastPullResults.length) {
+      var grid = el('div', 'gacha-results');
+      lastPullResults.forEach(function (it, idx) {
+        var box = el('div', 'pull-item r' + it.rarity);
+        box.style.animationDelay = (idx * 0.04) + 's';
+        box.appendChild(el('div', '', (it.rarity === 5 ? '★★★★★ ' : it.rarity === 4 ? '★★★★ ' : '★★★ ') + it.name));
+        box.appendChild(el('div', 'v11-muted', it.note + (it.offBanner ? ' (歪了·下次必中)' : '')));
+        grid.appendChild(box);
+      });
+      wrap.appendChild(grid);
+    }
+  };
+
+  /* ---------------- 5. 迷迷拍卖行 ---------------- */
+  UI11.renderAuction = function (panel) {
+    var wrap = makeSubHeader(panel, '⚖ 拍卖行 · 迷迷空间锚点（5% 虚拟税）');
+    wrap.appendChild(el('div', 'v11-muted', '三国跨城明码标价交割，再也不用被酒馆门口的二道贩子霍克拦路压价啦！（当前金币：' + VG.v11.s.coins + '）'));
+    var list = el('div', 'sub-scroll');
+    var keys = ['dawn_mithril', 'blacktide_shard', 'red_potion'];
+    keys.forEach(function (k) {
+      var cfg = VG.v11Data.auctionPrices[k];
+      var have = k === 'red_potion' ? (VG.v11.s.items.red_potion || 0) : (VG.v11.s.mats[k] || 0);
+      var card = el('div', 'v11-card ' + (k === 'dawn_mithril' ? 'pink' : ''));
+      var r1 = el('div', 'v11-row');
+      r1.appendChild(el('strong', '', cfg.name + '（持有 ' + have + ' ' + cfg.unit + '）'));
+      r1.appendChild(el('span', 'res-pill gold', '拍卖行价 ' + cfg.base + ' 金币'));
+      card.appendChild(r1);
+      var r2 = el('div', 'v11-row');
+      r2.appendChild(el('span', 'v11-muted', '对比：奸商霍克仅收 ' + cfg.hawke + ' 金币/' + cfg.unit));
+      var btns = el('div', 'v11-row');
+      btns.appendChild(btn('卖 1 ' + cfg.unit + '（扣5%税）', function () {
+        var r = VG.v11.sellAuction(k, 1, false);
+        VG.ui.toast(r.msg, 2400, r.ok ? 'jade' : 'pink');
+        UI11.renderAuction(panel);
+      }, 'primary small'));
+      if (have > 1) {
+        btns.appendChild(btn('全卖（×' + have + '）', function () {
+          var r = VG.v11.sellAuction(k, have, false);
+          VG.ui.toast(r.msg, 2400, r.ok ? 'jade' : 'pink');
+          UI11.renderAuction(panel);
+        }, 'ghost small'));
+      }
+      r2.appendChild(btns);
+      card.appendChild(r2);
+      list.appendChild(card);
+    });
+    wrap.appendChild(list);
+  };
+
+  /* ---------------- 6. 手写涂鸦 · 梦叶论坛 ---------------- */
+  function makeStickmanDoodleUrl() {
+    var c = document.createElement('canvas');
+    c.width = 240; c.height = 76;
+    var ctx = c.getContext('2d');
+    ctx.fillStyle = '#081310';
+    ctx.fillRect(0, 0, 240, 76);
+    ctx.strokeStyle = '#9af0cf';
+    ctx.lineWidth = 2;
+    // 愤怒火柴人
+    ctx.beginPath(); ctx.arc(54, 22, 8, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(54, 30); ctx.lineTo(54, 52); ctx.moveTo(54, 36); ctx.lineTo(78, 30); ctx.moveTo(54, 52); ctx.lineTo(44, 68); ctx.moveTo(54, 52); ctx.lineTo(66, 68); ctx.stroke();
+    // 木棍敲铁匠
+    ctx.strokeStyle = '#ffd97a';
+    ctx.beginPath(); ctx.moveTo(78, 30); ctx.lineTo(126, 20); ctx.stroke();
+    // 铁砧与抱头铁匠
+    ctx.fillStyle = '#5f6f78';
+    ctx.fillRect(156, 46, 46, 16);
+    ctx.strokeStyle = '#ff9898';
+    ctx.beginPath(); ctx.arc(140, 28, 7, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(140, 35); ctx.lineTo(140, 56); ctx.stroke();
+    ctx.fillStyle = '#ffe399';
+    ctx.font = 'bold 12px sans-serif';
+    ctx.fillText('叮！碎了！', 148, 22);
+    return c.toDataURL();
+  }
+
+  UI11.renderForum = function (panel) {
+    var wrap = makeSubHeader(panel, '✎ 梦叶论坛 · 三国手写画板');
+
+    // 发帖 + 涂鸦板
+    var composer = el('div', 'v11-card');
+    var input = el('input', 'name-input');
+    input.placeholder = '写下你的欧气晒金、碎武控诉或攻略吐槽…';
+    input.maxLength = 140;
+    input.addEventListener('pointerdown', function (ev) { ev.stopPropagation(); });
+    composer.appendChild(input);
+
+    var dWrap = el('div', 'draw-pad-wrap');
+    var cv = el('canvas', 'draw-canvas');
+    cv.width = 360; cv.height = 92;
+    var dctx = cv.getContext('2d');
+    var drawing = false, hasStroke = false, penColor = '#9af0cf';
+
+    function pt(ev) {
+      var r = cv.getBoundingClientRect();
+      return { x: (ev.clientX - r.left) * cv.width / r.width, y: (ev.clientY - r.top) * cv.height / r.height };
+    }
+    cv.addEventListener('pointerdown', function (ev) {
+      ev.stopPropagation();
+      drawing = true; hasStroke = true;
+      var p = pt(ev);
+      dctx.strokeStyle = penColor; dctx.lineWidth = 2.4; dctx.lineCap = 'round';
+      dctx.beginPath(); dctx.moveTo(p.x, p.y);
+      try { cv.setPointerCapture(ev.pointerId); } catch (e) {}
+    });
+    cv.addEventListener('pointermove', function (ev) {
+      if (!drawing) return;
+      ev.stopPropagation();
+      var p = pt(ev);
+      dctx.lineTo(p.x, p.y); dctx.stroke();
+    });
+    cv.addEventListener('pointerup', function () { drawing = false; });
+    cv.addEventListener('pointercancel', function () { drawing = false; });
+    dWrap.appendChild(cv);
+
+    var dTools = el('div', 'v11-row');
+    dTools.appendChild(btn('翡翠笔', function () { penColor = '#9af0cf'; }, 'ghost small'));
+    dTools.appendChild(btn('金光笔', function () { penColor = '#ffd97a'; }, 'ghost small'));
+    dTools.appendChild(btn('樱粉笔', function () { penColor = '#ffaad4'; }, 'ghost small'));
+    dTools.appendChild(btn('清空画板', function () { dctx.clearRect(0, 0, cv.width, cv.height); hasStroke = false; }, 'ghost small'));
+    dTools.appendChild(btn('发布手写帖', function () {
+      var r = VG.v11.addForumPost(input.value, hasStroke ? cv.toDataURL('image/png') : '');
+      if (!r.ok) { VG.ui.toast(r.msg, 1800, 'pink'); return; }
+      VG.ui.toast('新帖已传遍三国梦叶论坛！（解锁徽章）', 2200, 'jade');
+      UI11.renderForum(panel);
+    }, 'primary small', '✎'));
+    dWrap.appendChild(dTools);
+    composer.appendChild(dWrap);
+    wrap.appendChild(composer);
+
+    // 帖子列表
+    var list = el('div', 'sub-scroll');
+    list.style.maxHeight = '145px';
+    var stickUrl = makeStickmanDoodleUrl();
+    VG.v11.getAllPosts().forEach(function (p) {
+      var card = el('div', 'forum-post');
+      var top = el('div', 'v11-row');
+      top.appendChild(el('span', 'forum-author', p.author + ' · [' + p.region + '] · ' + p.time));
+      var liked = !!VG.v11.s.likedIds[p.id];
+      top.appendChild(btn((liked ? '♥ ' : '♡ ') + (p.likes + (liked ? 1 : 0)), function () {
+        VG.v11.toggleLike(p.id);
+        UI11.renderForum(panel);
+      }, 'ghost small'));
+      card.appendChild(top);
+      card.appendChild(el('div', 'forum-body', p.body));
+      if (p.doodleUrl || p.doodleKind === 'stickman_anvil') {
+        var im = el('img', 'forum-doodle');
+        im.src = p.doodleUrl || stickUrl;
+        card.appendChild(im);
+      }
+      if (p.replies) {
+        p.replies.forEach(function (rp) {
+          card.appendChild(el('div', 'forum-reply', rp.author + '：' + rp.text));
+        });
+      }
+      list.appendChild(card);
+    });
+    wrap.appendChild(list);
+  };
+
+  /* ---------------- 7. 榜单与公会 ---------------- */
+  UI11.renderBoard = function (panel) {
+    var wrap = makeSubHeader(panel, '🏆 三国天梯总榜 & 公会驻地');
+    var bonus = VG.v11.getCombatBonus();
+    var myCls = '负世剑士';
+    if (VG.game.manifest) {
+      VG.game.manifest.assets.classes_1_0.forEach(function (c) { if (c.id === VG.save.classId) myCls = c.name; });
+    }
+    var rows = VG.v11Data.leaderboard.slice();
+    rows.push({ name: (VG.save.name || '无火旅人') + '（你）', cls: myCls, score: bonus.powerScore, tag: '逐火新星', me: true });
+    rows.sort(function (a, b) { return b.score - a.score; });
+
+    var list = el('div', 'sub-scroll');
+    rows.forEach(function (r, idx) {
+      var card = el('div', 'v11-card ' + (r.me ? 'gold' : ''));
+      var row = el('div', 'v11-row');
+      row.appendChild(el('strong', '', '#' + (idx + 1) + '  ' + r.name + '  [' + r.cls + ']'));
+      row.appendChild(el('span', 'res-pill ' + (r.me ? 'gold' : ''), r.tag + ' · 战力 ' + r.score));
+      card.appendChild(row);
+      list.appendChild(card);
+    });
+    wrap.appendChild(list);
+  };
+
+  /* ---------------- 8. 离开三国边界彩蛋 ---------------- */
+  UI11.triggerBorderWarning = function () {
+    VG.save && VG.save.unlock('border_warn');
+    VG.audio && VG.audio.back();
+    var old = document.querySelector('.v11-modal');
+    if (old) old.remove();
+    var modal = el('div', 'v11-modal');
+    var box = el('div', 'v11-modal-box');
+    box.style.textAlign = 'center';
+    box.appendChild(el('div', 'scene-tag dim', '浅脉连接中断 · 进度已自动封存'));
+    var p = el('p', 'ending-line', VG.v11Data.borderWarning);
+    p.style.margin = '14px 0';
+    box.appendChild(p);
+    box.appendChild(el('div', 'v11-muted', '（稻妻隔着雷暴，纳塔地脉碎裂，枫丹落差太高，至冬太远——当前仅须弥、璃月、蒙德浅脉已通）'));
+    var act = el('div', 'panel-actions');
+    act.style.marginTop = '12px';
+    act.appendChild(btn('返回须弥 / 璃月 / 蒙德境内', function () { modal.remove(); }, 'primary'));
+    box.appendChild(act);
+    modal.appendChild(box);
+    modal.addEventListener('pointerdown', function (ev) { if (ev.target === modal) modal.remove(); });
+    document.body.appendChild(modal);
+    VG.ui.toast('彩蛋徽章解锁：三国边界 · 暂不支持', 2200, 'pink');
+  };
+})();

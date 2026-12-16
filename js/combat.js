@@ -45,6 +45,11 @@
       color: '#FF7043', glow: 'rgba(255,112,67,.9)',
       cd1: 5.0, cd2: 8.0,
       s1Name: '百界折跃', s2Name: '门扉星火'
+    },
+    castorice: {
+      color: '#B388FF', glow: 'rgba(179,136,255,.92)',
+      cd1: 6.0, cd2: 8.0,
+      s1Name: '幽冥花海', s2Name: '骸骨龙息'
     }
   };
 
@@ -66,8 +71,14 @@
     C.hitstop = 0;
     C.kills = 0;
     C.victoryT = -1;
+    C.ended = false;
     C.projs = [];
     C.telegraph = [];
+    C.nodes = [];
+    C.allies = [];
+    C.squadCd = 0;
+    C.stageId = (VG.v11 && VG.v11.currentStage) || 'prologue';
+    C.stageReward = { coins: 0, shards: 0, potions: 0, mithril: 0 };
     C.drop = null;
     C.tipT = 2.6;
     C.P = {
@@ -78,26 +89,113 @@
       hurt: 0, invul: 0, hop: 0, bob: 0,
       speedBuff: 0, markTarget: null
     };
-    // 3 只黑潮侵蚀怪，扇形包围（拉开间距，避免重叠成一团）
-    var spawns = [
-      { x: 392, y: 236 },
-      { x: 536, y: 272 },
-      { x: 448, y: 330 }
-    ];
     C.monsters = [];
-    for (var i = 0; i < spawns.length; i++) {
+    if (C.stageId === 'forest_gather') {
+      // 安娜同款安全林地：4 处止血草 + 3 处泛银光树根石缝 + 2 只游荡弱怪
+      var spots = [
+        { x: 220, y: 248, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 350, y: 306, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 470, y: 244, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 560, y: 308, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 290, y: 238, kind: 'ore', hp: 3, label: '泛银光树根' },
+        { x: 430, y: 286, kind: 'ore', hp: 3, label: '泛银光树根' },
+        { x: 540, y: 254, kind: 'ore', hp: 3, label: '枯树洞石缝' }
+      ];
+      for (var ni = 0; ni < spots.length; ni++) {
+        C.nodes.push(Object.assign({ id: ni, maxHp: spots[ni].hp, alive: true, flash: 0 }, spots[ni]));
+      }
+      C.targetKills = 0;
+      C.totalHp = 100;
+    } else if (C.stageId === 'boss_armored') {
+      // 黑潮重甲头目 + 3 名 AI 军阵队友
       C.monsters.push({
-        id: i,
-        x: spawns[i].x, y: spawns[i].y,
-        hp: 210, maxHp: 210,
-        state: 'idle', t: 0, atkIn: 1.6 + i * 0.7,
+        id: 0, isBoss: true, name: '裂甲黑潮重甲头目',
+        x: 470, y: 278, hp: 1650, maxHp: 1650,
+        state: 'idle', t: 0, atkIn: 1.5,
         facing: -1, flash: 0, shake: 0,
         hitSlow: 0, mark: 0, dying: 0,
-        wander: Math.random() * 6.28,
-        alive: true
+        wander: 0, alive: true
       });
+      var allyDefs = [
+        { name: '陈三(剑士)', role: 'tank', x: 210, y: 258, color: '#F5C451', cd: 0.7 },
+        { name: '新兵(医师)', role: 'heal', x: 145, y: 292, color: '#F48FB1', cd: 2.2 },
+        { name: '新兵(术士)', role: 'dps', x: 165, y: 244, color: '#4DD0E1', cd: 1.1 }
+      ];
+      for (var ai = 0; ai < allyDefs.length; ai++) C.allies.push(Object.assign({ bob: ai }, allyDefs[ai]));
+      C.targetKills = 1;
+      C.totalHp = 1650;
+    } else {
+      var spawns = C.stageId === 'frontline'
+        ? [{ x: 350, y: 236 }, { x: 440, y: 266 }, { x: 525, y: 244 }, { x: 400, y: 318 }, { x: 545, y: 312 }]
+        : [{ x: 392, y: 236 }, { x: 536, y: 272 }, { x: 448, y: 330 }];
+      for (var i = 0; i < spawns.length; i++) {
+        C.monsters.push({
+          id: i,
+          x: spawns[i].x, y: spawns[i].y,
+          hp: C.stageId === 'frontline' ? 250 : 210,
+          maxHp: C.stageId === 'frontline' ? 250 : 210,
+          state: 'idle', t: 0, atkIn: 1.6 + i * 0.6,
+          facing: -1, flash: 0, shake: 0,
+          hitSlow: 0, mark: 0, dying: 0,
+          wander: Math.random() * 6.28,
+          alive: true
+        });
+      }
+      C.targetKills = spawns.length;
+      C.totalHp = spawns.length * (C.stageId === 'frontline' ? 250 : 210);
     }
-    C.totalHp = 630;
+  };
+
+  /* 四人军阵口令（老秦演兵模式） */
+  C.squadCommand = function (cmd) {
+    if (!C.active || C.stageId !== 'boss_armored' || C.victoryT >= 0) return;
+    if (C.squadCd > 0) { VG.ui.toast('军阵口令调息中（' + C.squadCd.toFixed(1) + 's）', 1000); return; }
+    C.squadCd = 4.0;
+    var P = C.P;
+    if (cmd === 'swap') {
+      P.invul = Math.max(P.invul, 1.6);
+      P.shield = Math.max(P.shield, 45);
+      FX.dmg(P.x, P.y - 98, '左三右二·换防！', '#ffe399');
+      VG.audio.skill('gold');
+    } else if (cmd === 'heal') {
+      var h = Math.round(P.maxHp * 0.45);
+      P.hp = Math.min(P.maxHp, P.hp + h);
+      P.shield = Math.max(P.shield, 35);
+      FX.dmg(P.x, P.y - 98, '补盾 +' + h, '#8ef2c4');
+      if (VG.v11 && VG.v11.getEquipped().id === 'w_hyacine') FX.spawnPegasus(P.x, P.y);
+      VG.audio.skill('pink');
+    } else if (cmd === 'focus') {
+      for (var i = 0; i < C.monsters.length; i++) {
+        if (C.monsters[i].alive) {
+          C.monsters[i].mark = 5.0;
+          hitMonster(C.monsters[i], 95, { heavy: true, knock: 4 });
+        }
+      }
+      FX.dmg(P.x, P.y - 98, '全队集火破核！', '#7df0ff');
+      VG.audio.skill('cyan');
+    }
+  };
+
+  /* 战斗中快捷饮用止血红药 */
+  C.drinkPotion = function () {
+    if (!C.active || !C.P || C.victoryT >= 0) return false;
+    if (!VG.v11 || (VG.v11.s.items.red_potion || 0) <= 0) {
+      VG.ui.toast('背包里没有止血红药了，去安全林地采集或杂货摊购买！', 1800, 'pink');
+      return false;
+    }
+    var P = C.P;
+    if (P.hp >= P.maxHp) {
+      VG.ui.toast('当前生命已满，无需喝药', 1200);
+      return false;
+    }
+    VG.v11.s.items.red_potion--;
+    VG.v11.save();
+    var heal = 55;
+    P.hp = Math.min(P.maxHp, P.hp + heal);
+    FX.dmg(P.x, P.y - 92, '止血红药 +' + heal, '#8ef2c4');
+    FX.burst(P.x, P.y - 40, 14, { color: '#ff8aa8', speedMax: 55 });
+    VG.audio.warmScale(3);
+    return true;
   };
 
   function anyAlive() {
@@ -119,8 +217,81 @@
   C.attack = function () {
     var P = C.P;
     if (P.atkCd > 0) return;
+    // 安全林地优先检测采集/挖矿点
+    if (C.stageId === 'forest_gather' && C.nodes.length) {
+      for (var ni = 0; ni < C.nodes.length; ni++) {
+        var nd = C.nodes[ni];
+        if (!nd.alive) continue;
+        if (Math.hypot(nd.x - P.x, nd.y - P.y) < 58) {
+          P.atkCd = 0.34;
+          P.atkAnim = 0.28;
+          nd.hp--;
+          nd.flash = 0.16;
+          VG.audio.stick();
+          FX.burst(nd.x, nd.y - 16, 10, { color: nd.kind === 'ore' ? '#d8e8ff' : '#8ef2c4', speedMax: 55 });
+          if (nd.hp <= 0) {
+            nd.alive = false;
+            if (nd.kind === 'herb') {
+              C.stageReward.potions += 2;
+              VG.v11.s.items.red_potion = (VG.v11.s.items.red_potion || 0) + 2;
+              FX.dmg(nd.x, nd.y - 44, '+2 止血红药', '#8ef2c4');
+            } else {
+              var pinkHit = Math.random() < 0.34;
+              if (pinkHit) {
+                C.stageReward.mithril += 1;
+                VG.v11.s.mats.dawn_mithril = (VG.v11.s.mats.dawn_mithril || 0) + 1;
+                VG.save.unlock('pink_mithril');
+                FX.startPillar(nd.x, nd.y, 1.8);
+                FX.dmg(nd.x, nd.y - 58, '✦ 粉色【黎明秘银】×1', '#ffaad4');
+                VG.audio.fanfare();
+                VG.ui.toast('叮！树根石缝闪出耀眼粉光：获得【黎明秘银】×1！', 2600, 'pink');
+              } else {
+                C.stageReward.shards += 3;
+                C.stageReward.coins += 85;
+                VG.v11.s.mats.blacktide_shard = (VG.v11.s.mats.blacktide_shard || 0) + 3;
+                VG.v11.s.coins += 85;
+                FX.dmg(nd.x, nd.y - 44, '+3 黑潮晶屑 +85币', '#d8c2ff');
+              }
+            }
+            VG.v11.save();
+            // 检查是否全部采完
+            var leftNodes = C.nodes.filter(function (x) { return x.alive; }).length;
+            if (leftNodes === 0) {
+              VG.v11.s.stats.gatherRuns++;
+              VG.v11.save();
+              C.victoryT = 0;
+              VG.audio.fanfare();
+              VG.ui.toast('安全林地满载而归！红药×' + C.stageReward.potions + ' / 晶屑×' + C.stageReward.shards + ' / 黎明秘银×' + C.stageReward.mithril, 2800, 'jade');
+            }
+          }
+          return;
+        }
+      }
+    }
     var cid = C.cls.id;
     P.facing = faceTargetX();
+    if (cid === 'castorice') {
+      P.combo = (P.combo + 1) % 3;
+      P.atkCd = 0.44;
+      P.atkAnim = 0.34;
+      var cdmg = P.combo === 2 ? 56 : 36;
+      var hitC = false;
+      for (var ci = 0; ci < C.monsters.length; ci++) {
+        var cm = C.monsters[ci];
+        if (!cm.alive) continue;
+        var cdx = (cm.x - P.x) * P.facing;
+        if (cdx > -18 && cdx < 68 && Math.abs(cm.y - P.y) < 40) {
+          hitC = true;
+          hitMonster(cm, cdmg, P.combo === 2 ? { heavy: true, knock: 12 } : { knock: 4 });
+        }
+      }
+      if (hitC) {
+        P.hp = Math.min(P.maxHp, P.hp + 4);
+        VG.audio.hit(P.combo === 2);
+      } else VG.audio.swing();
+      FX.burst(P.x + P.facing * 32, P.y - 36, 10, { color: '#c89bff', angle: P.facing > 0 ? 0 : Math.PI, spread: 0.9, speedMax: 65, lifeMax: 0.45 });
+      return;
+    }
     if (cid === 'phainon') {
       P.combo = (P.combo + 1) % 3;
       P.atkCd = 0.42;
@@ -192,6 +363,19 @@
         FX.spawn({ x: P.x + (Math.random() - 0.5) * 40, y: P.y - Math.random() * 60, vx: (Math.random() - 0.5) * 30, vy: -30 - Math.random() * 40, life: 0.6 + Math.random() * 0.6, size: 2, color: '#ffd0e2' });
       }
       FX.startRipple(P.x, P.y - 30, 0.9);
+      if (VG.v11 && VG.v11.getEquipped().id === 'w_hyacine') FX.spawnPegasus(P.x, P.y);
+      VG.audio.skill('pink');
+    } else if (cid === 'castorice') {
+      // 幽冥花海：范围收割 + 减速
+      FX.startRipple(P.x, P.y - 24, 1.1);
+      FX.burst(P.x, P.y - 24, 28, { color: '#b388ff', speedMax: 110, lifeMax: 0.7 });
+      for (var ci2 = 0; ci2 < C.monsters.length; ci2++) {
+        var mm2 = C.monsters[ci2];
+        if (mm2.alive && Math.abs(mm2.x - P.x) < 130 && Math.abs(mm2.y - P.y) < 76) {
+          mm2.hitSlow = 3.5;
+          hitMonster(mm2, 74, { heavy: true, knock: 10 });
+        }
+      }
       VG.audio.skill('pink');
     } else if (cid === 'anaxa') {
       var tgt = nearestMonster(P);
@@ -232,6 +416,13 @@
       FX.shakeScreen(2.5, 0.16);
     } else if (cid === 'hyacine') {
       C.rain = { t: 0, dur: 4.2, tick: 0 };
+      if (VG.v11 && VG.v11.getEquipped().id === 'w_hyacine') FX.spawnPegasus(P.x, P.y);
+      VG.audio.skill('pink');
+    } else if (cid === 'castorice') {
+      // 骸骨龙息：紫黑冥火穿透巨浪
+      C.shoot(P.x + P.facing * 24, P.y - 44, P.facing * 245, 0, 86, '#C49BFF', 'wave', false, { pierce: 9, wide: 58 });
+      FX.burst(P.x + P.facing * 30, P.y - 44, 24, { color: '#9c5cff', speedMax: 120, lifeMax: 0.65 });
+      FX.shakeScreen(4.5, 0.28);
       VG.audio.skill('pink');
     } else if (cid === 'anaxa') {
       for (var i = 0; i < 5; i++) {
@@ -275,7 +466,7 @@
   function hitMonster(m, dmg, o) {
     o = o || {};
     if (!m.alive) return;
-    var mul = 1;
+    var mul = (VG.v11 && C.stageId !== 'prologue') ? VG.v11.getCombatBonus().dmgMul : 1;
     if (m.mark > 0) mul += 0.5;
     dmg = Math.round(dmg * mul);
     m.hp -= dmg;
@@ -298,13 +489,33 @@
     }
     FX.shakeScreen(4, 0.26);
     VG.audio.hit(true);
-    if (C.kills >= 3) {
+    if (C.kills >= (C.targetKills || 3)) {
       C.victoryT = 0;
       FX.startPillar(m.x, m.y - 40, 2.2);
       VG.audio.fanfare();
       C.drop = { x: m.x, y: m.y, t: 0 };
       FX.flashScreen('rgba(255,190,225,.75)', 0.3);
-      VG.ui.toast(VG.game.manifest.scripts.combat_victory_drop, 2600, 'pink');
+      if (C.stageId === 'frontline' && VG.v11) {
+        var cGain = 420 + Math.floor(Math.random() * 140);
+        var sGain = 5 + Math.floor(Math.random() * 4);
+        VG.v11.s.coins += cGain;
+        VG.v11.s.mats.blacktide_shard += sGain;
+        VG.v11.save();
+        VG.ui.toast('黑潮前线清剿完成！获得 ' + cGain + ' 金币 + ' + sGain + ' 黑潮晶屑！', 2800, 'jade');
+      } else if (C.stageId === 'boss_armored' && VG.v11) {
+        var bCoins = 950 + Math.floor(Math.random() * 250);
+        var bShards = 12;
+        var bMithril = Math.random() < 0.45 ? 1 : 0;
+        VG.v11.s.coins += bCoins;
+        VG.v11.s.mats.blacktide_shard += bShards;
+        if (bMithril) VG.v11.s.mats.dawn_mithril += 1;
+        VG.v11.s.stats.bossClears++;
+        VG.v11.save();
+        VG.save.unlock('boss_clear');
+        VG.ui.toast('斩破黑潮重甲头目！获得 ' + bCoins + ' 金币 + 12 晶屑' + (bMithril ? ' + 粉色【黎明秘银】×1！' : '！'), 3200, 'pink');
+      } else {
+        VG.ui.toast(VG.game.manifest.scripts.combat_victory_drop, 2600, 'pink');
+      }
     }
   }
 
@@ -513,13 +724,46 @@
     // 玩家受击粒子渐变
     if (P.shield > 0 && P.hurt <= 0) { /* 护盾保持 */ }
 
-    // 死亡：不中断体验，重新点燃
+    if (C.squadCd > 0) C.squadCd -= dt;
+    // AI 军阵队友更新
+    if (C.allies.length && C.victoryT < 0) {
+      var bossTgt = nearestMonster(P);
+      for (var ai2 = 0; ai2 < C.allies.length; ai2++) {
+        var al = C.allies[ai2];
+        al.bob += dt * 4;
+        al.cd -= dt;
+        if (bossTgt && al.cd <= 0) {
+          if (al.role === 'tank') {
+            al.cd = 1.6;
+            hitMonster(bossTgt, 26, { knock: 2 });
+            FX.burst(bossTgt.x - 24, bossTgt.y - 40, 6, { color: '#F5C451', speedMax: 45 });
+          } else if (al.role === 'heal') {
+            al.cd = 4.2;
+            if (P.hp < P.maxHp) {
+              P.hp = Math.min(P.maxHp, P.hp + 16);
+              FX.dmg(P.x, P.y - 84, '+16', '#8ef2c4');
+            }
+          } else {
+            al.cd = 1.5;
+            C.shoot(al.x + 14, al.y - 36, 260, (bossTgt.y - al.y) * 0.6, 22, '#4DD0E1', 'bolt');
+          }
+        }
+      }
+    }
+
+    // 死亡：若带逐火复活币或序章则满血再起
     if (P.hp <= 0) {
+      if (C.stageId !== 'prologue' && VG.v11 && VG.v11.s.items.revive_coin > 0) {
+        VG.v11.s.items.revive_coin--;
+        VG.v11.save();
+        VG.ui.toast('🪙 消耗 1 枚逐火复活币，满血再起！（剩余 ' + VG.v11.s.items.revive_coin + '）', 2000, 'jade');
+      } else {
+        VG.ui.toast('逐火微光再度点燃 · 你重新站了起来', 1600, 'pink');
+      }
       P.hp = P.maxHp;
-      P.invul = 1.2;
+      P.invul = 1.4;
       FX.flashScreen('rgba(255,120,150,.55)', 0.4);
       FX.startRipple(P.x, P.y - 40, 1.0);
-      VG.ui.toast('逐火微光再度点燃 · 你重新站了起来', 1600, 'pink');
       VG.audio.ripple();
     }
 
@@ -527,10 +771,16 @@
     if (C.victoryT >= 0) {
       C.victoryT += dt;
       if (C.drop) C.drop.t += dt;
-      if (C.victoryT > 2.3 && !C.ended) {
+      if (C.victoryT > 2.1 && !C.ended) {
         C.ended = true;
         VG.save.recordClear(C.t, C.cls.id);
-        VG.game.enter('treehouse');
+        var oldBar = document.getElementById('squadBar');
+        if (oldBar) oldBar.remove();
+        if (C.stageId === 'prologue') {
+          VG.game.enter('treehouse');
+        } else {
+          VG.game.enter('okhema', { lineIndex: 99 });
+        }
       }
     }
   };
@@ -591,6 +841,49 @@
 
     // ---- 按 y 排序绘制实体 ----
     var items = [];
+    // 安全林地采集点
+    for (var ni2 = 0; ni2 < C.nodes.length; ni2++) {
+      (function (nd) {
+        if (!nd.alive) return;
+        items.push({ y: nd.y, fn: function () {
+          ctx.save();
+          ctx.translate(nd.x, nd.y);
+          var glowCol = nd.kind === 'ore' ? 'rgba(255,180,230,.55)' : 'rgba(120,255,190,.45)';
+          var ng = ctx.createRadialGradient(0, -10, 2, 0, -10, 24);
+          ng.addColorStop(0, glowCol); ng.addColorStop(1, 'rgba(0,0,0,0)');
+          ctx.fillStyle = ng; ctx.fillRect(-24, -34, 48, 48);
+          if (nd.kind === 'herb') {
+            ctx.fillStyle = '#4ad991'; ctx.fillRect(-7, -14, 4, 14); ctx.fillRect(2, -16, 4, 16);
+            ctx.fillStyle = '#ff7096'; ctx.fillRect(-8, -18, 6, 5); ctx.fillRect(2, -20, 6, 5);
+          } else {
+            ctx.fillStyle = '#5c4b40'; ctx.fillRect(-14, -14, 28, 14);
+            ctx.fillStyle = '#e5f2ff'; ctx.fillRect(-6, -12, 12, 6);
+            ctx.fillStyle = '#ffaad4'; ctx.fillRect(-2, -11, 4, 4);
+          }
+          ctx.fillStyle = '#eafff6'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(nd.label, 0, -24);
+          ctx.restore();
+        } });
+      })(C.nodes[ni2]);
+    }
+    // AI 军阵队友
+    for (var ai3 = 0; ai3 < C.allies.length; ai3++) {
+      (function (al) {
+        items.push({ y: al.y, fn: function () {
+          VG.game.shadow(ctx, al.x, al.y, 13);
+          var by = al.y + Math.sin(al.bob) * 1.5;
+          ctx.save();
+          ctx.fillStyle = al.color;
+          ctx.fillRect(al.x - 8, by - 36, 16, 22);
+          ctx.fillStyle = '#f5e6d8';
+          ctx.fillRect(al.x - 6, by - 46, 12, 10);
+          ctx.fillStyle = '#fff';
+          ctx.font = '9px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(al.name, al.x, by - 50);
+          ctx.restore();
+        } });
+      })(C.allies[ai3]);
+    }
     for (var mi = 0; mi < C.monsters.length; mi++) {
       (function (m) {
         items.push({ y: m.y, fn: function () { drawMonster(ctx, m); } });
@@ -630,6 +923,39 @@
     FX.drawWorld(ctx);
 
     drawHud(ctx);
+
+    // 1.1 专属顶栏进度（Boss 巨型血条 / 安全林地剩余采集点）
+    if (C.stageId === 'boss_armored' && C.monsters[0] && C.monsters[0].alive) {
+      var bm = C.monsters[0];
+      var bw = 260, bx = (W - bw) / 2, by = 14;
+      ctx.save();
+      ctx.fillStyle = 'rgba(12, 8, 18, .78)';
+      ctx.fillRect(bx - 4, by - 4, bw + 8, 22);
+      ctx.strokeStyle = 'rgba(255, 110, 130, .75)';
+      ctx.lineWidth = 1.2;
+      ctx.strokeRect(bx - 4, by - 4, bw + 8, 22);
+      ctx.fillStyle = '#3a1420';
+      ctx.fillRect(bx, by + 8, bw, 7);
+      ctx.fillStyle = '#ff4d6d';
+      ctx.fillRect(bx, by + 8, bw * Math.max(0, bm.hp / bm.maxHp), 7);
+      ctx.fillStyle = '#ffe5ea';
+      ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('裂甲黑潮重甲头目  ' + Math.max(0, Math.ceil(bm.hp)) + ' / ' + bm.maxHp, W / 2, by + 5);
+      ctx.restore();
+    } else if (C.stageId === 'forest_gather') {
+      var rem = C.nodes.filter(function (x) { return x.alive; }).length;
+      ctx.save();
+      ctx.fillStyle = 'rgba(8, 26, 20, .82)';
+      ctx.fillRect(W / 2 - 96, 10, 192, 20);
+      ctx.strokeStyle = 'rgba(130, 255, 210, .55)';
+      ctx.strokeRect(W / 2 - 96, 10, 192, 20);
+      ctx.fillStyle = '#d8fff0';
+      ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('安全林地采集 · 剩余节点 ' + rem + ' / ' + C.nodes.length, W / 2, 23);
+      ctx.restore();
+    }
   };
 
   function drawPlayer(ctx, P) {
@@ -756,6 +1082,25 @@
         ctx.fillRect(P.x + P.facing * 24 - 16, P.y - 56, 32, 32);
         ctx.restore();
       }
+    } else if (cid === 'castorice') {
+      // 冥镰使：紫黑发光巨镰
+      ang = swing >= 0 ? (-1.0 + swing * 2.1) * P.facing : 0.48 * P.facing;
+      ctx.save();
+      ctx.translate(P.x + P.facing * 10, P.y - 42 - P.z * 0.35);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#4e3b6b';
+      ctx.fillRect(-1.4, -30, 2.8, 44);
+      ctx.beginPath();
+      ctx.moveTo(0, -30);
+      ctx.quadraticCurveTo(18 * P.facing, -34, 24 * P.facing, -12);
+      ctx.quadraticCurveTo(13 * P.facing, -22, 0, -22);
+      ctx.closePath();
+      ctx.fillStyle = '#d3b2ff';
+      ctx.fill();
+      ctx.strokeStyle = '#7c4dff';
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
     } else {
       ctx.save();
       ctx.translate(P.x + P.facing * 10, P.y - 36 - P.z * 0.35);
@@ -776,7 +1121,18 @@
     if (!m.alive) ctx.globalAlpha = Math.max(0, m.dying / 0.7);
     var shake = m.shake > 0 ? Math.sin(C.t * 80) * 3 : 0;
     var spr = flash ? VG.assets.sprite.monster.white : VG.assets.sprite.monster.canvas;
-    var scale = 0.98 + (m.state === 'wind' ? Math.sin(m.t * 22) * 0.04 : 0);
+    var scale = (m.isBoss ? 1.46 : 0.98) + (m.state === 'wind' ? Math.sin(m.t * 22) * 0.05 : 0);
+    if (m.isBoss && m.state === 'wind') {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,80,95,.85)';
+      ctx.fillStyle = 'rgba(255,60,80,.18)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(m.x, m.y - 4, 88, 30, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
     var bob = Math.sin(m.wander * 2) * 1.6;
     var w = spr.width * scale, h = spr.height * scale;
     ctx.save();

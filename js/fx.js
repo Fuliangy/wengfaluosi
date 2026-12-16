@@ -85,10 +85,21 @@
     FX.pillar = { x: x, y: y, t: 0, dur: dur || 1.8 };
   };
 
-  /* 极境演示 —— 四职业各 2 秒 */
+  /* 极境演示 —— 五职业各 2 秒 */
   FX.startDemo = function (kind, dur) {
     FX.demo = { kind: kind, t: 0, dur: dur || 2.0, tick: 0, nodes: [], bolt: null };
-    FX.flashScreen(kind === 'phainon' ? 'rgba(255,214,130,.85)' : kind === 'hyacine' ? 'rgba(255,225,240,.8)' : kind === 'anaxa' ? 'rgba(150,240,255,.8)' : 'rgba(255,190,120,.8)', 0.12);
+    var col = kind === 'phainon' ? 'rgba(255,214,130,.85)'
+      : kind === 'hyacine' ? 'rgba(255,225,240,.8)'
+      : kind === 'anaxa' ? 'rgba(150,240,255,.8)'
+      : kind === 'castorice' ? 'rgba(186,130,255,.85)'
+      : 'rgba(255,190,120,.8)';
+    FX.flashScreen(col, 0.14);
+  };
+
+  /* 专武特效：晨昏虹光杖召唤像素小飞马虚影 */
+  FX.pegasus = null;
+  FX.spawnPegasus = function (x, y) {
+    FX.pegasus = { x: x, y: y - 54, t: 0, dur: 1.5 };
   };
 
   /* 落瓣 */
@@ -152,6 +163,10 @@
     if (FX.demo) {
       FX.demo.t += dt;
       if (FX.demo.t > FX.demo.dur) FX.demo = null;
+    }
+    if (FX.pegasus) {
+      FX.pegasus.t += dt;
+      if (FX.pegasus.t > FX.pegasus.dur) FX.pegasus = null;
     }
   };
 
@@ -231,6 +246,36 @@
       ctx.fillRect(-pe.size, -pe.size * 0.6, pe.size * 2, pe.size * 1.2);
       ctx.fillStyle = '#ffd7e6';
       ctx.fillRect(-pe.size * 0.5, -pe.size * 0.3, pe.size, pe.size * 0.6);
+      ctx.restore();
+    }
+
+    // 晨昏虹光杖专武特效：圆肚皮像素小飞马「小伊卡」
+    if (FX.pegasus) {
+      var pg = FX.pegasus;
+      var pa = 1 - pg.t / pg.dur;
+      var flap = Math.sin(pg.t * 22) * 5;
+      var py2 = pg.y - pg.t * 14 + Math.sin(pg.t * 6) * 3;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, pa * 1.5);
+      ctx.translate(pg.x, py2);
+      // 彩虹光晕
+      var rg = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+      rg.addColorStop(0, 'rgba(255,230,245,.75)');
+      rg.addColorStop(0.5, 'rgba(180,235,255,.35)');
+      rg.addColorStop(1, 'rgba(255,210,160,0)');
+      ctx.fillStyle = rg;
+      ctx.fillRect(-26, -26, 52, 52);
+      // 像素白糯团子身躯 + 翅膀
+      ctx.fillStyle = '#fff7fb';
+      ctx.fillRect(-10, -5, 20, 12);
+      ctx.fillRect(6, -11, 8, 8);
+      ctx.fillStyle = '#ffb8da';
+      ctx.fillRect(10, -14, 3, 4);
+      ctx.fillStyle = '#d8f5ff';
+      ctx.fillRect(-13, -10 + flap * 0.4, 9, 5);
+      ctx.fillRect(-3, -12 - flap * 0.4, 8, 5);
+      ctx.fillStyle = '#4a304d';
+      ctx.fillRect(10, -8, 2, 2);
       ctx.restore();
     }
   };
@@ -424,6 +469,54 @@
       var sy = (p * H * 2) % H;
       ctx.fillStyle = 'rgba(120,230,255,.18)';
       ctx.fillRect(0, sy, W, 2);
+
+    } else if (dm.kind === 'castorice') {
+      // 冥镰使 · 幽冥花海 + 骸骨巨龙振翅 + 紫黑冥火收割
+      var sweepC = Math.min(1, p * 1.5);
+      var fadeC = p < 0.6 ? 1 : Math.max(0, 1 - (p - 0.6) / 0.4);
+      var bgC = ctx.createRadialGradient(cx, cy, 10, cx, cy, W * 0.62);
+      bgC.addColorStop(0, 'rgba(179,136,255,' + (0.42 * fadeC) + ')');
+      bgC.addColorStop(0.55, 'rgba(92,40,165,' + (0.24 * fadeC) + ')');
+      bgC.addColorStop(1, 'rgba(18,8,34,0)');
+      ctx.fillStyle = bgC;
+      ctx.fillRect(0, 0, W, H);
+      // 骸骨巨龙双翼剪影
+      ctx.save();
+      ctx.translate(cx, cy - 18);
+      ctx.strokeStyle = 'rgba(225,200,255,' + (0.75 * fadeC) + ')';
+      ctx.lineWidth = 3;
+      for (var side = -1; side <= 1; side += 2) {
+        var wingAng = Math.sin(p * 10) * 0.16;
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.rotate(wingAng);
+        ctx.beginPath();
+        ctx.moveTo(16, 0);
+        ctx.lineTo(105 * sweepC, -68 * sweepC);
+        ctx.lineTo(178 * sweepC, -28 * sweepC);
+        ctx.moveTo(64 * sweepC, -40 * sweepC);
+        ctx.lineTo(132 * sweepC, 12 * sweepC);
+        ctx.moveTo(95 * sweepC, -56 * sweepC);
+        ctx.lineTo(154 * sweepC, -4 * sweepC);
+        ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      // 巨镰弧形紫光斩击
+      ctx.save();
+      ctx.strokeStyle = 'rgba(216,178,255,' + (0.95 * fadeC) + ')';
+      ctx.lineWidth = 9 * fadeC;
+      ctx.beginPath();
+      ctx.arc(cx, cy + 40, 165, Math.PI * 1.05, Math.PI * (1.05 + 0.9 * sweepC));
+      ctx.stroke();
+      ctx.restore();
+      // 漫天幽冥花瓣与紫黑冥火
+      for (var cf = 0; cf < 55; cf++) {
+        var fx2 = (cf * 47 + dm.t * 140) % W;
+        var fy2 = H - ((cf * 31 + dm.t * 110) % H);
+        ctx.fillStyle = cf % 3 ? 'rgba(188,136,255,' + (0.85 * fadeC) + ')' : 'rgba(255,190,240,' + (0.75 * fadeC) + ')';
+        ctx.fillRect(fx2, fy2, 4, 4);
+      }
 
     } else {
       // 门径星门

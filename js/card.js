@@ -124,11 +124,12 @@
     // 信息
     ctx.textAlign = 'left';
     var ix = 282, iy = 258, gap = 46;
+    var eqInfo = VG.v11 ? VG.v11.getCombatBonus() : null;
     var rows = [
       ['旅人名', VG.save.name || '无火旅人'],
       ['逐火传承', c.name + ' · ' + c.role],
       ['极境姿态', c.demo_hero],
-      ['通关用时', timeText(rec ? rec.time : 0)],
+      ['当前佩兵', eqInfo ? (eqInfo.weapon.name + (eqInfo.weapon.plus ? ' +' + eqInfo.weapon.plus : '') + (eqInfo.weapon.rarity === 5 ? ' ' + VG.v11.refineText(eqInfo.weapon.refine) : '')) : timeText(rec ? rec.time : 0)],
       ['彩蛋徽章', VG.save.badgeCount() + ' / ' + badges.length]
     ];
     for (var r = 0; r < rows.length; r++) {
@@ -168,14 +169,17 @@
       ctx.fillText(dtxt, ix + 30, yy);
     }
 
-    // 徽章
+    // 徽章（优先展示已解锁的 4 枚，避免多徽章溢出画布）
     var by = 600;
     ctx.fillStyle = 'rgba(150,230,205,.55)';
     ctx.font = '15px "Microsoft YaHei", sans-serif';
-    ctx.fillText('结局与彩蛋', 56, by);
+    ctx.fillText('结局与彩蛋（已解锁 ' + VG.save.badgeCount() + ' / ' + badges.length + '）', 56, by);
+    var showBadges = badges.slice().sort(function (a, b) {
+      return (VG.save.has(b.id) ? 1 : 0) - (VG.save.has(a.id) ? 1 : 0);
+    }).slice(0, 4);
     var chipW = (W - 112 - 3 * 12) / 4;
-    for (var b = 0; b < badges.length; b++) {
-      var on = VG.save.has(badges[b].id);
+    for (var b = 0; b < showBadges.length; b++) {
+      var on = VG.save.has(showBadges[b].id);
       var cx = 56 + b * (chipW + 12);
       roundRect(ctx, cx, by + 14, chipW, 54, 10);
       ctx.fillStyle = on ? 'rgba(255,170,210,.16)' : 'rgba(255,255,255,.05)';
@@ -186,7 +190,7 @@
       ctx.fillStyle = on ? '#ffd6e8' : 'rgba(230,240,238,.4)';
       ctx.font = 'bold 14px "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
-      var nm = badges[b].name;
+      var nm = showBadges[b].name;
       while (ctx.measureText(nm).width > chipW - 14 && nm.length > 2) nm = nm.slice(0, nm.length - 1);
       ctx.fillText((on ? '✦ ' : '· ') + nm, cx + chipW / 2, by + 48);
     }
@@ -273,7 +277,7 @@
     ctx.stroke();
     ctx.fillStyle = 'rgba(210,255,240,.9)';
     ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
-    ctx.fillText('《' + M.game_title + '》1.0 逐火地下城 · 开篇通关留念', 76, fy2 + 40);
+    ctx.fillText('《' + M.game_title + '》1.1 三国首更 · 奥赫玛前线留念', 76, fy2 + 40);
     ctx.fillStyle = 'rgba(190,255,230,.62)';
     ctx.font = '15px "Microsoft YaHei", sans-serif';
     var d = new Date();
@@ -288,7 +292,7 @@
     ctx.fillText('免费同人作品 · 无任何充值入口 · 禁止商用', W / 2, fy2 + 178);
     ctx.fillStyle = 'rgba(160,220,205,.5)';
     ctx.font = '14px "Microsoft YaHei", sans-serif';
-    ctx.fillText(M.device_name + ' · 逐火地下城 1.0 · 开篇试玩版', W / 2, fy2 + 206);
+    ctx.fillText(M.device_name + ' · 逐火地下城 1.1 · 三国首更完整版', W / 2, fy2 + 206);
     ctx.textAlign = 'left';
 
     // 角标像素叶

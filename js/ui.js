@@ -187,6 +187,13 @@
 
     var a = el('div', 'panel-actions center');
     push(a, btn('推开翡翠森林之门', function () { VG.game.enter('create'); }, 'primary big', '▶'));
+    if (VG.v11ui) {
+      push(a, btn('直达奥赫玛 1.1（老玩家快捷入口）', function () {
+        if (!VG.save.classId) VG.save.setClass('phainon');
+        VG.audio.confirm();
+        VG.game.enter('okhema', { lineIndex: 99 });
+      }, 'ghost small', '✦'));
+    }
     push(a, btn('静音开关 ' + (VG.audio.isMuted() ? '（已静音）' : '（有声）'), function () {
       var m = VG.audio.toggleMuted();
       VG.ui.toast(m ? '已静音，只剩风声' : '已开启 8-bit 音效', 1400);
@@ -469,6 +476,11 @@
     var confirmBtn = push(a, btn('择此传承 · 迈出第一步', function () {
       if (!VG.save.classId) { U.toast('先在星空中点选一位逐火者', 1600); return; }
       VG.audio.confirm();
+      if (VG.v11 && VG.save.clearCount() > 0 && VG.v11.currentStage !== 'prologue') {
+        VG.game.enter('okhema', { lineIndex: 99 });
+        return;
+      }
+      if (VG.v11) VG.v11.currentStage = 'prologue';
       VG.game.enter('combat');
     }, 'primary big', '⚔'));
 
@@ -495,6 +507,13 @@
       detail.appendChild(sk);
       detail.appendChild(el('div', 'detail-gift', '树屋赠礼：' + c.starter_gift));
       detail.appendChild(el('div', 'detail-caption', c.demo_caption));
+      if (VG.v11ui && VG.v11ui.showHdPreview) {
+        var hdBtn = btn('✦ 观看【极境记忆留影（高清）】', function () {
+          VG.v11ui.showHdPreview(id);
+        }, 'ghost small');
+        hdBtn.style.marginTop = '6px';
+        detail.appendChild(hdBtn);
+      }
       confirmBtn.querySelector('.btn-label').textContent = '以【' + c.name + '】之姿 · 踏入逐火';
     };
 
@@ -509,6 +528,7 @@
       if (c) {
         var idx = M.assets.classes_1_0.indexOf(c);
         cards[idx].classList.add('on');
+        if (id === 'castorice') VG.save.unlock('castorice_trial');
         U._renderDetail(id);
         VG.fx.startDemo(id, 2.0);
         VG.audio.confirm();
@@ -595,11 +615,42 @@
   BUILD.combat = function () {
     panel.style.display = 'none';
     document.body.classList.add('mode-battle');
+    var oldBar = document.getElementById('squadBar');
+    if (oldBar) oldBar.remove();
     if (deckMid && !deckMid.querySelector('.deck-hint')) {
       var dh = el('div', 'deck-hint', '◈ 手柄操作区 · 左摇杆移动 / 右侧按键攻击 ◈');
       deckMid.appendChild(dh);
     }
-    U.toast(S.combat_start_tip, 2800, 'jade');
+    var stId = (VG.v11 && VG.v11.currentStage) || 'prologue';
+    var shell = document.getElementById('screenShell');
+    if (shell && stId !== 'prologue') {
+      var bar = el('div', 'squad-bar');
+      bar.id = 'squadBar';
+      if (stId === 'boss_armored') {
+        bar.appendChild(btn('🛡 换防吃刀', function () { VG.combat.squadCommand('swap'); }, 'squad-btn'));
+        bar.appendChild(btn('✦ 补盾疗伤', function () { VG.combat.squadCommand('heal'); }, 'squad-btn'));
+        bar.appendChild(btn('⚔ 全队集火', function () { VG.combat.squadCommand('focus'); }, 'squad-btn'));
+      }
+      if (stId === 'frontline' || stId === 'boss_armored') {
+        var potBtn = btn('🧪 喝红药 (' + (VG.v11.s.items.red_potion || 0) + ')', function () {
+          if (VG.combat.drinkPotion()) {
+            potBtn.querySelector('.btn-label').textContent = '🧪 喝红药 (' + (VG.v11.s.items.red_potion || 0) + ')';
+          }
+        }, 'squad-btn');
+        bar.appendChild(potBtn);
+      }
+      bar.appendChild(btn('撤回奥赫玛', function () {
+        bar.remove();
+        VG.game.enter('okhema', { lineIndex: 99 });
+      }, 'squad-btn'));
+      shell.appendChild(bar);
+    }
+    var tip = stId === 'forest_gather'
+      ? '安全林地：靠近发光草药/树根按【普攻 J】采集，概率爆粉色【黎明秘银】！'
+      : stId === 'boss_armored'
+      ? '黑潮重甲头目！留意红圈蓄力，善用底部【换防 / 补盾 / 集火】军阵口令！'
+      : S.combat_start_tip;
+    U.toast(tip, 3000, 'jade');
     VG.audio.confirm();
   };
 
@@ -713,6 +764,13 @@
   };
 
   function buildOkhemaMenu() {
+    var oldBar = document.getElementById('squadBar');
+    if (oldBar) oldBar.remove();
+    if (VG.v11ui && VG.v11ui.buildOkhemaHub) {
+      VG.v11ui.buildOkhemaHub(panel);
+      tapHandler = null;
+      return;
+    }
     clearPanel();
     var wrap = add(el('div', 'okhema-menu'));
     var banner = el('div', 'okhema-banner');
