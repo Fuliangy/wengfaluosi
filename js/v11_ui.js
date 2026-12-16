@@ -133,7 +133,7 @@
     var header = el('div', 'hub-header');
     var tb = el('div', 'hub-title-box');
     tb.appendChild(el('span', 'sub-title', '前线城邦 · 奥赫玛'));
-    tb.appendChild(el('span', 'hub-ver-tag', '1.2 逐火地下城'));
+    tb.appendChild(el('span', 'hub-ver-tag', '1.2.5 逐火完整版'));
     header.appendChild(tb);
 
     var res = el('div', 'hub-res-bar');
@@ -187,18 +187,24 @@
     });
     wrap.appendChild(grid);
 
-    // 底部快捷操作（保留 1.0 空树屋 / 战绩卡 / 重选 + 新增层岩茶棚与拓印新叶）
+    // 底部快捷操作（保留 1.0 空树屋 / 战绩卡 / 重选 + 漫步主城 / 层岩茶棚 / 拓印新叶）
     var foot = el('div', 'hub-foot-actions');
-    foot.appendChild(btn('🍵 层岩茶棚歇脚', function () { UI11.showTeaEvent(panel); }, 'primary small'));
+    foot.appendChild(btn('🏛 漫步奥赫玛街市', function () {
+      VG.v11.currentStage = 'okhema_town';
+      VG.save && VG.save.unlock('town_stroll');
+      VG.audio.confirm();
+      VG.game.enter('combat');
+    }, 'primary small'));
+    foot.appendChild(btn('🍵 层岩茶棚', function () { UI11.showTeaEvent(panel); }, 'ghost small'));
     foot.appendChild(btn('🍃 拓印子叶', function () {
       var r = VG.v11.mintNewLeaf();
       VG.ui.toast(r.msg, 2800, r.ok ? 'jade' : 'pink');
       UI11.buildOkhemaHub(panel);
     }, 'ghost small'));
-    foot.appendChild(btn('折返空树屋', function () { VG.audio.back(); VG.game.enter('empty'); }, 'ghost small', '⌂'));
-    foot.appendChild(btn('战绩留念卡', function () { VG.audio.confirm(); VG.game.enter('card'); }, 'ghost small', '▤'));
-    foot.appendChild(btn('切换职业', function () { VG.game.enter('classes'); }, 'ghost small', '↺'));
-    foot.appendChild(btn('更新告示', function () { UI11.showUpdateNotice(true); }, 'ghost small', '📜'));
+    foot.appendChild(btn('空树屋', function () { VG.audio.back(); VG.game.enter('empty'); }, 'ghost small', '⌂'));
+    foot.appendChild(btn('战绩卡', function () { VG.audio.confirm(); VG.game.enter('card'); }, 'ghost small', '▤'));
+    foot.appendChild(btn('换职业', function () { VG.game.enter('classes'); }, 'ghost small', '↺'));
+    foot.appendChild(btn('告示', function () { UI11.showUpdateNotice(true); }, 'ghost small', '📜'));
     wrap.appendChild(foot);
 
     panel.appendChild(wrap);
@@ -652,7 +658,25 @@
     modal.appendChild(box);
     modal.addEventListener('pointerdown', function (ev) { if (ev.target === modal) modal.remove(); });
     document.body.appendChild(modal);
-    VG.ui.toast('彩蛋徽章解锁：三国边界 · 暂不支持', 2200, 'pink');
+      VG.ui.toast('彩蛋徽章解锁：三国边界 · 暂不支持', 2200, 'pink');
+  };
+
+  /* ---------------- 10. 平安主城 NPC 直接打开指定面板 ---------------- */
+  UI11.openHubSection = function (section) {
+    var oldBar = document.getElementById('squadBar');
+    if (oldBar) oldBar.remove();
+    VG.game.enter('okhema', { lineIndex: 99 });
+    setTimeout(function () {
+      var panel = document.getElementById('panel');
+      if (!panel) return;
+      if (section === 'anvil') UI11.renderAnvil(panel);
+      else if (section === 'shop') UI11.renderShop(panel);
+      else if (section === 'auction') UI11.renderAuction(panel);
+      else if (section === 'gacha') UI11.renderGacha(panel);
+      else if (section === 'stages') UI11.renderStages(panel);
+      else if (section === 'forum') UI11.renderForum(panel);
+      else UI11.buildOkhemaHub(panel);
+    }, 30);
   };
 
   /* ---------------- 9. 层岩茶棚歇脚偶遇弹窗 ---------------- */

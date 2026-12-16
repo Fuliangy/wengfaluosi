@@ -78,9 +78,13 @@
     C.telegraph = [];
     C.nodes = [];
     C.allies = [];
+    C.npcs = [];
+    C.hazards = [];
     C.loots = [];
     C.abyssPillar = null;
     C.roomGate = false;
+    C.chainWin = 0;
+    C.slowmo = 0;
     C.squadCd = 0;
     C.stageId = (VG.v11 && VG.v11.currentStage) || 'prologue';
     C.stageCfg = (VG.v11 && VG.v11.getStage(C.stageId)) || null;
@@ -102,11 +106,15 @@
 
   function makeMob(id, x, y, hp, opt) {
     opt = opt || {};
+    var maxArmor = opt.isBoss ? 220 : (opt.isElite ? 90 : 0);
     return {
-      id: id, isBoss: !!opt.isBoss, isElite: !!opt.isElite, name: opt.name || '',
+      id: id, isBoss: !!opt.isBoss, isElite: !!opt.isElite,
+      archetype: opt.archetype || (opt.isBoss ? 'boss' : 'normal'),
+      name: opt.name || '',
       x: x, y: y, z: 0, vz: 0,
       hp: hp, maxHp: hp, hpTrail: hp,
-      state: 'idle', t: 0, atkIn: (opt.atkIn != null ? opt.atkIn : 1.4 + id * 0.45),
+      armor: maxArmor, maxArmor: maxArmor, broken: 0,
+      state: 'idle', t: 0, stun: 0, atkIn: (opt.atkIn != null ? opt.atkIn : 1.4 + id * 0.45),
       facing: -1, flash: 0, shake: 0,
       hitSlow: 0, mark: 0, dying: 0, phase2: false,
       wander: Math.random() * 6.28, alive: true
@@ -121,13 +129,30 @@
     C.projs = [];
     C.nodes = [];
     C.allies = [];
+    C.npcs = [];
+    C.hazards = [];
     C.abyssPillar = null;
     C.P.x = 104;
     C.P.y = 286;
 
-    if (C.stageId === 'forest_gather') {
+    if (C.stageId === 'okhema_town') {
+      // 可自由走动的奥赫玛平安主城 + 5 位原著功能 NPC
+      C.npcs = [
+        { id: 'npc_anvil', name: '⚒ 奥赫玛铁匠', x: 175, y: 248, color: '#ff9d4d', action: 'anvil', say: '火候差一点，下次一定成！' },
+        { id: 'npc_shop', name: '🛒 奇美拉摊主', x: 270, y: 296, color: '#8ef2c4', action: 'shop', say: '蜜麦疲劳药热乎着呢♪' },
+        { id: 'npc_gacha', name: '✦ 神兵祭坛', x: 365, y: 244, color: '#ffd97a', action: 'gacha', say: '千分之七，今日必出金！' },
+        { id: 'npc_auc', name: '⚖ 迷迷拍卖使', x: 455, y: 300, color: '#ffaad4', action: 'auction', say: '迷~ 跨城交割拒绝霍克！' },
+        { id: 'npc_qin', name: '🛡 秦什长', x: 530, y: 252, color: '#7df0ff', action: 'stages', say: '左三右二，随我演兵出征！' }
+      ];
+      C.roomGate = true; // 右侧直接作为出征传送门
+      C.targetKills = 999;
+      C.totalHp = 100;
+    } else if (C.stageId === 'forest_gather') {
+      C.npcs = [
+        { id: 'npc_anna', name: '🌿 蒙德安娜', x: 148, y: 256, color: '#ffaad4', action: 'anna_gift', gifted: false, say: '树根石缝常出粉色秘银哦~' }
+      ];
       var spots = [
-        { x: 215, y: 248, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 225, y: 252, kind: 'herb', hp: 2, label: '止血草丛' },
         { x: 345, y: 308, kind: 'herb', hp: 2, label: '止血草丛' },
         { x: 465, y: 244, kind: 'herb', hp: 2, label: '止血草丛' },
         { x: 558, y: 308, kind: 'herb', hp: 2, label: '止血草丛' },
@@ -138,10 +163,11 @@
       for (var ni = 0; ni < spots.length; ni++) {
         C.nodes.push(Object.assign({ id: ni, maxHp: spots[ni].hp, alive: true, flash: 0 }, spots[ni]));
       }
-      C.targetKills = 0;
+      // 放 1 只温和游荡的黑雾小残渣供练手
+      C.monsters.push(makeMob(99, 510, 290, 120, { name: '黑雾小残渣', atkIn: 4.0 }));
+      C.targetKills = 999;
       C.totalHp = 100;
     } else if (C.stageId === 'dungeon_abyss') {
-      // DNF 深渊恶魔柱：先轰碎中央深渊柱，再涌出精英与深渊重甲头目！
       C.abyssPillar = { x: 430, y: 276, hp: 260, maxHp: 260, flash: 0, alive: true };
       C.targetKills = 3;
       C.totalHp = 260;
@@ -153,31 +179,55 @@
       ];
       for (var ai = 0; ai < allyDefs.length; ai++) C.allies.push(Object.assign({ bob: ai }, allyDefs[ai]));
       if (roomNum === 1) {
-        C.monsters.push(makeMob(0, 380, 246, 260), makeMob(1, 465, 286, 280, { isElite: true }), makeMob(2, 535, 250, 260));
+        C.monsters.push(
+          makeMob(0, 380, 246, 260, { archetype: 'rush', name: '黑潮冲锋兵' }),
+          makeMob(1, 465, 286, 290, { isElite: true, archetype: 'rush', name: '重甲先遣兵' }),
+          makeMob(2, 540, 250, 230, { archetype: 'caster', name: '蚀雾法师' })
+        );
         C.targetKills = 3;
       } else {
         C.monsters.push(makeMob(0, 470, 278, 1750, { isBoss: true, name: '裂甲黑潮重甲头目', atkIn: 1.4 }));
         C.targetKills = 1;
-        VG.ui.toast('已踏入深渊祭坛！裂甲黑潮重甲头目现身！', 2400, 'pink');
+        VG.ui.toast('已踏入深渊祭坛！裂甲黑潮重甲头目（霸体护甲）现身！', 2400, 'pink');
       }
     } else if (C.stageId === 'frontline') {
       if (roomNum === 1) {
-        C.monsters.push(makeMob(0, 370, 244, 240), makeMob(1, 460, 290, 240), makeMob(2, 530, 252, 240));
+        C.monsters.push(
+          makeMob(0, 370, 244, 240, { archetype: 'rush', name: '黑潮冲锋兵' }),
+          makeMob(1, 460, 290, 240, { archetype: 'rush', name: '黑潮冲锋兵' }),
+          makeMob(2, 535, 252, 210, { archetype: 'caster', name: '蚀雾法师' })
+        );
       } else if (roomNum === 2) {
-        C.monsters.push(makeMob(0, 360, 240, 260), makeMob(1, 450, 266, 300, { isElite: true }), makeMob(2, 535, 310, 260), makeMob(3, 420, 318, 260));
+        C.monsters.push(
+          makeMob(0, 360, 240, 250, { archetype: 'rush', name: '黑潮冲锋兵' }),
+          makeMob(1, 450, 266, 310, { isElite: true, archetype: 'rush', name: '裂甲精锐' }),
+          makeMob(2, 540, 310, 220, { archetype: 'caster', name: '蚀雾法师' }),
+          makeMob(3, 520, 244, 220, { archetype: 'caster', name: '蚀雾法师' })
+        );
       } else {
-        C.monsters.push(makeMob(0, 480, 274, 680, { isBoss: true, name: '前线黑潮百夫长', atkIn: 1.2 }), makeMob(1, 385, 244, 260), makeMob(2, 395, 314, 260));
+        C.monsters.push(
+          makeMob(0, 480, 274, 720, { isBoss: true, name: '前线黑潮百夫长', atkIn: 1.2 }),
+          makeMob(1, 385, 244, 250, { archetype: 'rush', name: '黑潮冲锋兵' }),
+          makeMob(2, 545, 312, 220, { archetype: 'caster', name: '蚀雾法师' })
+        );
       }
       C.targetKills = C.monsters.length;
     } else if (C.stageId === 'dungeon_forest') {
       if (roomNum === 1) {
-        C.monsters.push(makeMob(0, 385, 246, 210), makeMob(1, 475, 294, 210), makeMob(2, 540, 256, 210));
+        C.monsters.push(
+          makeMob(0, 385, 246, 200, { archetype: 'rush', name: '黑潮冲锋兵' }),
+          makeMob(1, 475, 294, 200),
+          makeMob(2, 540, 256, 190, { archetype: 'caster', name: '蚀雾法师' })
+        );
       } else {
-        C.monsters.push(makeMob(0, 465, 274, 420, { isElite: true, name: '密林黑潮巡逻长' }), makeMob(1, 385, 246, 220), makeMob(2, 410, 316, 220));
+        C.monsters.push(
+          makeMob(0, 465, 274, 420, { isElite: true, archetype: 'rush', name: '密林黑潮巡逻长' }),
+          makeMob(1, 385, 246, 210, { archetype: 'rush', name: '黑潮冲锋兵' }),
+          makeMob(2, 525, 314, 190, { archetype: 'caster', name: '蚀雾法师' })
+        );
       }
       C.targetKills = C.monsters.length;
     } else {
-      // 序章 1.0 经典 3 怪
       C.monsters.push(makeMob(0, 392, 236, 210), makeMob(1, 536, 272, 210), makeMob(2, 448, 330, 210));
       C.targetKills = 3;
     }
@@ -320,6 +370,51 @@
   C.attack = function () {
     var P = C.P;
     if (P.atkCd > 0) return;
+    // 平安主城 / 采集区 NPC 对话交互检测
+    if (C.npcs && C.npcs.length) {
+      for (var nci = 0; nci < C.npcs.length; nci++) {
+        var npc = C.npcs[nci];
+        if (Math.hypot(npc.x - P.x, npc.y - P.y) < 62) {
+          P.atkCd = 0.4;
+          VG.audio.confirm();
+          if (npc.action === 'anna_gift') {
+            if (!npc.gifted) {
+              npc.gifted = true;
+              VG.v11.s.items.red_potion = (VG.v11.s.items.red_potion || 0) + 1;
+              VG.v11.save();
+              FX.dmg(npc.x, npc.y - 54, '安娜赠药 +1', '#8ef2c4');
+              VG.ui.toast('安娜微笑递来一瓶熬好的【止血红药】：“多留意泛银光的枯树根石缝哦！”', 2800, 'jade');
+            } else {
+              VG.ui.toast('安娜：“采够了就拿去迷迷拍卖行卖，可别卖给门口的霍克呀！”', 2200);
+            }
+          } else if (VG.v11ui && VG.v11ui.openHubSection) {
+            VG.v11ui.openHubSection(npc.action);
+          }
+          return;
+        }
+      }
+    }
+    if (C.stageId === 'okhema_town') {
+      VG.ui.toast('走近广场上的 NPC 按【J】即可交互，或向右走进光门出征！', 1600);
+      return;
+    }
+    // 通用空中技：跳跃中按普攻 = 「空中疾风下劈！」
+    if (P.z > 6 && C.stageId !== 'forest_gather') {
+      P.atkCd = 0.48;
+      P.atkAnim = 0.34;
+      P.vz = -280;
+      FX.shakeScreen(4, 0.18);
+      FX.slash(P.x + P.facing * 24, P.y - 26, C.kit.color, true);
+      FX.dmg(P.x, P.y - 90, '✦ 空中下劈！', '#ffe399');
+      VG.audio.hit(true);
+      for (var aiP = 0; aiP < C.monsters.length; aiP++) {
+        var am = C.monsters[aiP];
+        if (am.alive && Math.abs(am.x - P.x) < 92 && Math.abs(am.y - P.y) < 58) {
+          hitMonster(am, 68, { heavy: true, launch: 165, knock: 12 });
+        }
+      }
+      return;
+    }
     // 安全林地优先检测采集/挖矿点
     if (C.stageId === 'forest_gather' && C.nodes.length) {
       for (var ni = 0; ni < C.nodes.length; ni++) {
@@ -424,21 +519,34 @@
       if (hitAny) VG.audio.hit(P.combo === 2);
       FX.burst(P.x + P.facing * 26, P.y - 34, 8, { color: '#ffe9b0', angle: P.facing > 0 ? 0 : Math.PI, spread: 0.7, speedMax: 60, lifeMax: 0.4 });
     } else if (cid === 'hyacine') {
-      P.atkCd = 0.5;
-      P.atkAnim = 0.3;
-      C.shoot(P.x + P.facing * 16, P.y - 40, P.facing * 190, 0, 30, '#F48FB1', 'orb');
+      P.combo = (P.combo + 1) % 3;
+      P.atkCd = 0.44;
+      P.atkAnim = 0.28;
+      if (P.combo === 2) {
+        C.shoot(P.x + P.facing * 18, P.y - 42, P.facing * 225, -18, 40, '#ffd0e8', 'orb');
+        C.shoot(P.x + P.facing * 18, P.y - 36, P.facing * 225, 18, 40, '#ffe399', 'orb');
+      } else {
+        C.shoot(P.x + P.facing * 16, P.y - 40, P.facing * 195, 0, 30, '#F48FB1', 'orb');
+      }
       VG.audio.swing();
     } else if (cid === 'anaxa') {
-      P.atkCd = 0.38;
+      P.combo = (P.combo + 1) % 3;
+      P.atkCd = 0.36;
       P.atkAnim = 0.24;
-      C.shoot(P.x + P.facing * 18, P.y - 40, P.facing * 300, 0, 26, '#4DD0E1', 'bolt');
+      if (P.combo === 2) {
+        C.shoot(P.x + P.facing * 18, P.y - 40, P.facing * 330, 0, 44, '#88f4ff', 'bolt', false, { pierce: 2, bounce: 1 });
+      } else {
+        C.shoot(P.x + P.facing * 18, P.y - 40, P.facing * 300, 0, 26, '#4DD0E1', 'bolt');
+      }
       VG.audio.skill('cyan');
     } else {
-      P.atkCd = 0.55;
+      P.combo = (P.combo + 1) % 3;
+      P.atkCd = 0.5;
       P.atkAnim = 0.3;
-      for (var k = 0; k < 3; k++) {
-        var ang = -0.5 + k * 0.22;
-        C.shoot(P.x + P.facing * 18, P.y - 44, P.facing * 150, ang * 60, 22, '#FFB27A', 'star', true);
+      var cnt = P.combo === 2 ? 4 : 3;
+      for (var k = 0; k < cnt; k++) {
+        var ang = -0.45 + k * (0.9 / Math.max(1, cnt - 1));
+        C.shoot(P.x + P.facing * 18, P.y - 44, P.facing * 165, ang * 65, P.combo === 2 ? 26 : 22, '#FFB27A', 'star', true);
       }
       VG.audio.warmScale(2);
     }
@@ -460,6 +568,7 @@
     if (C.abyssPillar && C.abyssPillar.alive) damageAbyssPillar(78);
     var cid = C.cls.id;
     P.cd1 = C.kit.cd1;
+    C.chainWin = 2.6; // 开启 2.6 秒【U→I 组合技】连携窗口！
     P.facing = faceTargetX();
     if (cid === 'phainon') {
       // 裂地重劈：跃起后砸下金色冲击波
@@ -524,27 +633,52 @@
     var cid = C.cls.id;
     P.cd2 = C.kit.cd2;
     P.facing = faceTargetX();
+    var isChain = C.chainWin > 0;
+    if (isChain) {
+      C.chainWin = 0;
+      P.rage = Math.min(100, (P.rage || 0) + 18);
+      VG.save && VG.save.unlock('chain_master');
+      var chainNames = {
+        phainon: '组合技 · 黎明裂空双斩！',
+        hyacine: '组合技 · 小伊卡七彩圣雨！',
+        anaxa: '组合技 · 真理超载弹幕！',
+        tribbie: '组合技 · 双门星爆齐发！',
+        castorice: '组合技 · 死境龙焰收割！'
+      };
+      FX.dmg(P.x, P.y - 108, '✦ ' + (chainNames[cid] || '逐火组合技！'), '#ffd97a');
+      FX.flashScreen('rgba(255,220,145,.38)', 0.22);
+      FX.shakeScreen(5.5, 0.28);
+      VG.audio.fanfare();
+    }
     if (cid === 'phainon') {
-      C.shoot(P.x + P.facing * 22, P.y - 42, P.facing * 260, 0, 60, '#FFE7A6', 'wave', false, { pierce: 9, wide: 46 });
+      C.shoot(P.x + P.facing * 22, P.y - 42, P.facing * 265, 0, isChain ? 96 : 60, '#FFE7A6', 'wave', false, { pierce: 9, wide: isChain ? 64 : 46 });
+      if (isChain) {
+        C.shoot(P.x + P.facing * 14, P.y - 54, P.facing * 240, 22, 82, '#FFD26A', 'wave', false, { pierce: 9, wide: 56 });
+      }
       VG.audio.skill('gold');
-      FX.shakeScreen(2.5, 0.16);
+      FX.shakeScreen(isChain ? 5 : 2.5, 0.18);
     } else if (cid === 'hyacine') {
-      C.rain = { t: 0, dur: 4.2, tick: 0 };
-      if (VG.v11 && VG.v11.getEquipped().id === 'w_hyacine') FX.spawnPegasus(P.x, P.y);
+      C.rain = { t: 0, dur: isChain ? 5.6 : 4.2, tick: 0, chain: isChain };
+      if (isChain || (VG.v11 && VG.v11.getEquipped().id === 'w_hyacine')) FX.spawnPegasus(P.x, P.y);
+      if (isChain) P.hp = Math.min(P.maxHp, P.hp + 25);
       VG.audio.skill('pink');
     } else if (cid === 'castorice') {
-      // 骸骨龙息：紫黑冥火穿透巨浪
-      C.shoot(P.x + P.facing * 24, P.y - 44, P.facing * 245, 0, 86, '#C49BFF', 'wave', false, { pierce: 9, wide: 58 });
-      FX.burst(P.x + P.facing * 30, P.y - 44, 24, { color: '#9c5cff', speedMax: 120, lifeMax: 0.65 });
-      FX.shakeScreen(4.5, 0.28);
+      C.shoot(P.x + P.facing * 24, P.y - 44, P.facing * 255, 0, isChain ? 132 : 86, '#C49BFF', 'wave', false, { pierce: 9, wide: isChain ? 74 : 58 });
+      if (isChain) {
+        P.hp = Math.min(P.maxHp, P.hp + 20);
+        FX.startRipple(P.x + P.facing * 60, P.y - 30, 1.0);
+      }
+      FX.burst(P.x + P.facing * 30, P.y - 44, isChain ? 36 : 24, { color: '#9c5cff', speedMax: 130, lifeMax: 0.65 });
+      FX.shakeScreen(isChain ? 6 : 4.5, 0.28);
       VG.audio.skill('pink');
     } else if (cid === 'anaxa') {
-      for (var i = 0; i < 5; i++) {
-        C.shoot(P.x + P.facing * 16, P.y - 44, P.facing * 240, (i - 2) * 45, 26, '#66E8FF', 'bolt', false, { bounce: 3 });
+      var bc = isChain ? 8 : 5;
+      for (var i = 0; i < bc; i++) {
+        C.shoot(P.x + P.facing * 16, P.y - 44, P.facing * 250, (i - (bc - 1) / 2) * 34, isChain ? 38 : 26, '#66E8FF', 'bolt', false, { bounce: isChain ? 5 : 3 });
       }
       VG.audio.skill('cyan');
     } else {
-      C.gate = { t: 0, dur: 3.0, tick: 0, x: P.x, y: P.y - 40 };
+      C.gate = { t: 0, dur: isChain ? 4.4 : 3.0, tick: 0, x: P.x, y: P.y - 40, chain: isChain };
       VG.audio.skill('orange');
     }
     FX.flashScreen('rgba(255,255,255,.25)', 0.12);
@@ -625,11 +759,27 @@
       FX.burst(m.x, m.y - 54, 18, { color: '#c49bff', speedMax: 110, lifeMax: 0.6 });
     }
 
+    // 霸体破防 BREAK!（重甲 Boss / 精英拥有金色霸体条）
+    if (m.broken > 0) mul *= 1.4;
+    if (m.armor > 0) {
+      var armDmg = (o.heavy || isCounter || isCrit) ? 45 : 18;
+      m.armor = Math.max(0, m.armor - armDmg);
+      if (m.armor <= 0) {
+        m.broken = 4.5;
+        m.stun = 0.9;
+        m.state = 'idle';
+        FX.dmg(m.x, m.y - 146, '⚡ 破防 BREAK! 易伤', '#ffe38a');
+        FX.shakeScreen(6, 0.32);
+        VG.audio.fanfare();
+      }
+    }
+
     m.hp -= dmg;
     m.flash = 0.16;
     m.shake = 0.24;
-    // DNF 浮空击飞（非 Boss 重击 / 技能挑飞，可浮空追击连招！）
-    if (!m.isBoss) {
+    if (!m.armor) m.stun = Math.max(m.stun || 0, o.heavy ? 0.32 : 0.16);
+    // DNF 浮空击飞（无霸体时重击/技能挑飞，可浮空追击连招！）
+    if (!m.isBoss && m.armor <= 0) {
       var launchV = o.launch || (o.heavy ? 145 : (m.z > 4 ? 75 : 0));
       if (launchV > 0) m.vz = Math.max(m.vz || 0, launchV);
     }
@@ -660,6 +810,9 @@
     FX.shakeScreen(4.5, 0.28);
     VG.audio.hit(true);
     if (C.kills >= (C.targetKills || 3)) {
+      // 清图终结慢动作 FINISH!
+      C.slowmo = 0.48;
+      FX.dmg(m.x, m.y - 126, '✦ FINISH!', '#ffd97a');
       // 多房间地下城：未到最后房间时点亮右侧「GO ➔ 下一房间」传送光门！
       if (C.room < C.totalRooms) {
         C.roomGate = true;
@@ -731,6 +884,11 @@
       FX.update(dt * 0.35);
       return;
     }
+    if (C.slowmo > 0) {
+      C.slowmo -= dt;
+      dt *= 0.28;
+    }
+    if (C.chainWin > 0) C.chainWin -= dt;
 
     var P = C.P;
     var ax = VG.input.axis.x, ay = VG.input.axis.y;
@@ -782,47 +940,9 @@
         for (var s = 0; s < 26; s++) {
           FX.spawn({ x: P.x + (Math.random() - 0.5) * 90, y: P.y, vx: (Math.random() - 0.5) * 260, vy: -30 - Math.random() * 90, g: 260, life: 0.5 + Math.random() * 0.5, size: 3, color: s % 2 ? '#FFD97A' : '#FFEFC0' });
         }
-        // 深渊恶魔柱绘制
-    if (C.abyssPillar && C.abyssPillar.alive) {
-      items.push({ y: C.abyssPillar.y, fn: function () {
-        var ap = C.abyssPillar;
-        ctx.save();
-        ctx.translate(ap.x, ap.y);
-        var ag = ctx.createRadialGradient(0, -56, 8, 0, -56, 62);
-        ag.addColorStop(0, 'rgba(215,130,255,.75)');
-        ag.addColorStop(1, 'rgba(110,30,180,0)');
-        ctx.fillStyle = ag; ctx.fillRect(-62, -118, 124, 124);
-        ctx.fillStyle = ap.flash > 0 ? '#ffffff' : '#2f164a';
-        ctx.fillRect(-20, -114, 40, 114);
-        ctx.strokeStyle = '#e0aaff'; ctx.lineWidth = 2;
-        ctx.strokeRect(-20, -114, 40, 114);
-        ctx.fillStyle = '#ff6ec7';
-        ctx.fillRect(-5, -96, 10, 76);
-        // 柱血条
-        ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(-34, -128, 68, 6);
-        ctx.fillStyle = '#d980ff'; ctx.fillRect(-34, -128, 68 * Math.max(0, ap.hp / ap.maxHp), 6);
-        ctx.fillStyle = '#ffe6ff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
-        ctx.fillText('深渊恶魔柱（攻破爆装！）', 0, -134);
-        ctx.restore();
-      } });
-    }
-    // 地面弹跳掉落物绘制
-    for (var li2 = 0; li2 < C.loots.length; li2++) {
-      (function (lt) {
-        items.push({ y: lt.y, fn: function () {
-          ctx.save();
-          ctx.translate(lt.x, lt.y - lt.z);
-          ctx.fillStyle = lt.color;
-          ctx.fillRect(-4, -8, 8, 8);
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(-2, -6, 3, 3);
-          ctx.restore();
-        } });
-      })(C.loots[li2]);
-    }
-    for (var mi = 0; mi < C.monsters.length; mi++) {
+        for (var mi = 0; mi < C.monsters.length; mi++) {
           var mm = C.monsters[mi];
-          if (mm.alive && Math.abs(mm.x - P.x) < 105 && Math.abs(mm.y - P.y) < 62) hitMonster(mm, 92, { heavy: true, knock: 16 });
+          if (mm.alive && Math.abs(mm.x - P.x) < 105 && Math.abs(mm.y - P.y) < 62) hitMonster(mm, 92, { heavy: true, launch: 165, knock: 16 });
         }
         VG.audio.hit(true);
       }
@@ -866,6 +986,11 @@
       if (m.shake > 0) m.shake -= dt;
       if (m.mark > 0) m.mark -= dt;
       if (m.hitSlow > 0) m.hitSlow -= dt;
+      if (m.stun > 0) m.stun -= dt;
+      if (m.broken > 0) {
+        m.broken -= dt;
+        if (m.broken <= 0 && m.maxArmor > 0) m.armor = m.maxArmor;
+      }
       if (m.hpTrail > m.hp) m.hpTrail = Math.max(m.hp, m.hpTrail - m.maxHp * 0.75 * dt);
       if (m.z > 0 || (m.vz || 0) > 0) {
         m.vz = (m.vz || 0) - 460 * dt;
@@ -873,7 +998,7 @@
         if (m.z <= 0) { m.z = 0; m.vz = 0; FX.burst(m.x, m.y, 6, { color: 'rgba(200,180,220,.7)', speedMax: 35, lifeMax: 0.28 }); }
       }
       if (!m.alive) { if (m.dying > 0) m.dying -= dt; continue; }
-      if (C.victoryT >= 0 || m.z > 4) continue;
+      if (C.victoryT >= 0 || m.z > 4 || m.stun > 0) continue;
 
       m.t += dt;
       m.wander += dt;
@@ -881,16 +1006,21 @@
       var dist = Math.sqrt(dxp * dxp + dyp * dyp);
 
       if (m.state === 'idle') {
-        var mv = (m.hitSlow > 0 ? 0.4 : 1) * 34 * dt;
-        if (dist > 78) {
+        var baseSp = m.archetype === 'rush' ? 46 : m.archetype === 'caster' ? 28 : 34;
+        var mv = (m.hitSlow > 0 ? 0.4 : 1) * baseSp * dt;
+        var prefDist = m.archetype === 'caster' ? 195 : 76;
+        if (dist > prefDist) {
           m.x += (dxp / (dist || 1)) * mv;
           m.y += (dyp / (dist || 1)) * mv * 0.7;
+        } else if (m.archetype === 'caster' && dist < 120) {
+          m.x -= (dxp / (dist || 1)) * mv * 0.8;
         } else {
           m.x += Math.sin(m.wander * 1.4) * 6 * dt;
         }
         m.facing = dxp >= 0 ? 1 : -1;
         m.atkIn -= dt;
-        if (m.atkIn <= 0 && dist < 110) {
+        var atkRange = m.archetype === 'caster' ? 290 : (m.archetype === 'rush' ? 160 : 120);
+        if (m.atkIn <= 0 && dist < atkRange) {
           m.state = 'wind';
           m.t = 0;
         }
@@ -903,29 +1033,58 @@
           VG.ui.toast('秦什长怒喝：“头目狂暴了！盯住右肩，喊【换防】吃刀、远程打断！”', 3000, 'pink');
           VG.audio.hit(true);
         }
-        if (m.t > (m.phase2 ? 0.44 : 0.55)) {
+        if (m.t > (m.phase2 ? 0.44 : 0.56)) {
           m.state = 'swing';
           m.t = 0;
-          // 黑雾气浪（Boss 二阶段释放三向扇形黑雾）
-          var ang2 = Math.atan2(dyp - 40, dxp);
-          var spread = m.phase2 ? [-0.28, 0, 0.28] : [0];
-          for (var spI = 0; spI < spread.length; spI++) {
-            var aS = ang2 + spread[spI];
-            C.projs.push({
-              x: m.x + m.facing * 16, y: m.y - 56,
-              vx: Math.cos(aS) * (m.phase2 ? 175 : 150),
-              vy: Math.sin(aS) * (m.phase2 ? 175 : 150),
-              dmg: m.isBoss ? 16 : 12, color: m.phase2 ? '#ff4d88' : '#8a5ec4',
-              type: 'dark', life: 1.5, homing: false, pierce: 0, bounce: 0, wide: 0, hitList: [], dead: false, t: 0
-            });
+          if (m.archetype === 'caster') {
+            // 蚀雾法师：在玩家脚下生成紫黑红圈预警 → 延迟爆发黑雾柱！
+            C.hazards.push({ x: P.x, y: P.y, r: 40, t: 0, dur: 0.88, dmg: 16 });
+            VG.audio.skill('pink');
+          } else if (m.archetype === 'rush') {
+            // 冲锋兵：高速突进扑击！
+            var rx = dxp / (dist || 1), ry = dyp / (dist || 1);
+            m.x = Math.max(60, Math.min(W - 44, m.x + rx * 68));
+            m.y = Math.max(BAND_TOP, Math.min(BAND_BOT, m.y + ry * 36));
+            FX.burst(m.x, m.y - 34, 10, { color: '#ff8a70', speedMax: 75, lifeMax: 0.35 });
+            if (Math.hypot(P.x - m.x, P.y - m.y) < 48) hurtPlayer(13);
+            VG.audio.swing();
+          } else {
+            // 常规怪 & 重甲 Boss（Boss 同步落红圈 + 三向黑雾）
+            var ang2 = Math.atan2(dyp - 40, dxp);
+            var spread = m.phase2 ? [-0.28, 0, 0.28] : [0];
+            for (var spI = 0; spI < spread.length; spI++) {
+              var aS = ang2 + spread[spI];
+              C.projs.push({
+                x: m.x + m.facing * 16, y: m.y - 56,
+                vx: Math.cos(aS) * (m.phase2 ? 175 : 150),
+                vy: Math.sin(aS) * (m.phase2 ? 175 : 150),
+                dmg: m.isBoss ? 16 : 12, color: m.phase2 ? '#ff4d88' : '#8a5ec4',
+                type: 'dark', life: 1.5, homing: false, pierce: 0, bounce: 0, wide: 0, hitList: [], dead: false, t: 0
+              });
+            }
+            if (m.isBoss && Math.random() < 0.6) {
+              C.hazards.push({ x: P.x, y: P.y, r: 46, t: 0, dur: 0.92, dmg: 20 });
+            }
+            VG.audio.swing();
           }
-          VG.audio.swing();
         }
       } else if (m.state === 'swing') {
-        if (m.t > 0.5) { m.state = 'idle'; m.atkIn = 1.9 + Math.random() * 1.3; }
+        if (m.t > 0.48) { m.state = 'idle'; m.atkIn = (m.archetype === 'caster' ? 2.2 : 1.7) + Math.random() * 1.1; }
       }
       m.y = Math.max(BAND_TOP - 6, Math.min(BAND_BOT, m.y));
-    
+    }
+
+    // 地面预警红圈爆发（蚀雾法师 / Boss 落雷黑雾柱）
+    for (var hi = C.hazards.length - 1; hi >= 0; hi--) {
+      var hz = C.hazards[hi];
+      hz.t += dt;
+      if (hz.t >= hz.dur) {
+        FX.burst(hz.x, hz.y - 16, 22, { color: '#d470ff', speedMax: 110, lifeMax: 0.5 });
+        FX.shakeScreen(3.5, 0.16);
+        VG.audio.hit(false);
+        if (Math.hypot(P.x - hz.x, P.y - hz.y) < hz.r) hurtPlayer(hz.dmg);
+        C.hazards.splice(hi, 1);
+      }
     }
 
     // 投射物
@@ -1011,8 +1170,12 @@
     }
 
     if (C.abyssPillar && C.abyssPillar.flash > 0) C.abyssPillar.flash -= dt;
-    // 右侧切房传送光门检测（GO ➔ 下一房间）
+    // 右侧切房传送光门检测（GO ➔ 下一房间 / 平安主城出征门）
     if (C.roomGate && P.x > W - 88) {
+      if (C.stageId === 'okhema_town' && VG.v11ui && VG.v11ui.openHubSection) {
+        VG.v11ui.openHubSection('stages');
+        return;
+      }
       P.hp = Math.min(P.maxHp, P.hp + 25);
       FX.flashScreen('rgba(140,255,220,.45)', 0.24);
       VG.audio.confirm();
@@ -1080,7 +1243,16 @@
 
   function hurtPlayer(dmg) {
     var P = C.P;
-    if (P.invul > 0) return;
+    if (P.invul > 0) {
+      // 跳跃无敌帧擦弹触发【极限闪避 DODGE!】
+      if (P.hop > 0) {
+        P.rage = Math.min(100, (P.rage || 0) + 15);
+        FX.dmg(P.x, P.y - 96, '极限闪避 DODGE! +15怒', '#8ef2c4');
+        VG.save && VG.save.unlock('dodge_master');
+        VG.audio.warmScale(3);
+      }
+      return;
+    }
     var real = dmg;
     if (P.shield > 0) {
       var absorb = Math.min(P.shield, real);
@@ -1102,7 +1274,8 @@
     if (!C.P) return;
     var P = C.P;
     var bgKey = 'bg:forest';
-    if (C.stageId === 'forest_gather') bgKey = 'bg:safe_camp';
+    if (C.stageId === 'okhema_town') bgKey = 'bg:okhema';
+    else if (C.stageId === 'forest_gather') bgKey = 'bg:safe_camp';
     else if (C.stageId === 'frontline') bgKey = 'bg:frontline';
     else if (C.stageId === 'dungeon_abyss') bgKey = 'bg:abyss';
     else if (C.stageId === 'boss_armored') bgKey = C.room >= 2 ? 'bg:abyss' : 'bg:frontline';
@@ -1137,8 +1310,53 @@
     }
     ctx.restore();
 
+    // 地面预警红圈绘制（蚀雾法师 / Boss 落雷）
+    for (var hi2 = 0; hi2 < C.hazards.length; hi2++) {
+      var hz2 = C.hazards[hi2];
+      var hp2 = Math.min(1, hz2.t / hz2.dur);
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 80, 140, .92)';
+      ctx.fillStyle = 'rgba(200, 40, 120, ' + (0.15 + hp2 * 0.25) + ')';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.ellipse(hz2.x, hz2.y, hz2.r, hz2.r * 0.42, 0, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+      ctx.beginPath();
+      ctx.ellipse(hz2.x, hz2.y, hz2.r * hp2, hz2.r * 0.42 * hp2, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = '#ffd0e8'; ctx.stroke();
+      ctx.restore();
+    }
+
     // ---- 按 y 排序绘制实体 ----
     var items = [];
+    // 平安主城 / 采集区可交互像素 NPC
+    for (var nci2 = 0; nci2 < C.npcs.length; nci2++) {
+      (function (npc) {
+        items.push({ y: npc.y, fn: function () {
+          VG.game.shadow(ctx, npc.x, npc.y, 14);
+          var near = Math.hypot(npc.x - P.x, npc.y - P.y) < 62;
+          var nb = Math.sin(C.t * 3 + nci2) * 1.4;
+          ctx.save();
+          ctx.fillStyle = npc.color;
+          ctx.fillRect(npc.x - 9, npc.y - 38 + nb, 18, 24);
+          ctx.fillStyle = '#ffe9d6';
+          ctx.fillRect(npc.x - 7, npc.y - 49 + nb, 14, 11);
+          ctx.fillStyle = near ? '#ffe38a' : '#eafff6';
+          ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(npc.name, npc.x, npc.y - 55);
+          if (near) {
+            ctx.fillStyle = 'rgba(8,24,20,.88)';
+            ctx.fillRect(npc.x - 66, npc.y - 82, 132, 20);
+            ctx.strokeStyle = '#ffd97a'; ctx.strokeRect(npc.x - 66, npc.y - 82, 132, 20);
+            ctx.fillStyle = '#fff2c2';
+            ctx.font = '9px "Microsoft YaHei", sans-serif';
+            ctx.fillText('[按 J 交互] ' + npc.say.slice(0, 12), npc.x, npc.y - 69);
+          }
+          ctx.restore();
+        } });
+      })(C.npcs[nci2]);
+    }
     // 安全林地采集点
     for (var ni2 = 0; ni2 < C.nodes.length; ni2++) {
       (function (nd) {
@@ -1270,7 +1488,7 @@
       ctx.textAlign = 'center';
       ctx.fillText('GO ➔', gx + Math.sin(C.t * 8) * 5, gy - 54);
       ctx.font = 'bold 10px sans-serif';
-      ctx.fillText('下一房间', gx, gy - 38);
+      ctx.fillText(C.stageId === 'okhema_town' ? '出征地下城' : '下一房间', gx, gy - 38);
       ctx.restore();
     }
 
@@ -1548,6 +1766,22 @@
       ctx.fillRect(bx, by, bw * Math.max(0, m.hp / m.maxHp), bh);
     }
 
+    // 霸体金条（Boss / 精英专属）
+    if (m.alive && m.maxArmor > 0) {
+      var abw = m.isBoss ? 72 : 52, abx = m.x - abw / 2, aby = m.y - (m.isBoss ? 148 : 130) - airZ;
+      ctx.fillStyle = 'rgba(0,0,0,.65)';
+      ctx.fillRect(abx - 1, aby - 1, abw + 2, 4);
+      ctx.fillStyle = m.broken > 0 ? '#7df0ff' : '#ffd97a';
+      ctx.fillRect(abx, aby, abw * Math.max(0, m.armor / m.maxArmor), 2.5);
+    }
+    // 怪物类型徽标（冲锋兵 / 蚀雾法师）
+    if (m.alive && !m.isBoss && m.name) {
+      ctx.fillStyle = m.archetype === 'caster' ? '#e5b8ff' : m.archetype === 'rush' ? '#ffb399' : '#d8f5ea';
+      ctx.font = '8px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(m.name, m.x, m.y - 126 - airZ);
+    }
+
     if (m.state === 'wind') {
       ctx.save();
       ctx.globalAlpha = 0.5 + Math.sin(m.t * 24) * 0.3;
@@ -1624,6 +1858,20 @@
     ctx.fillText(C.cls.name + (rPct >= 1 ? ' · [按 O 放极境奥义!]' : ' · 怒气 ' + Math.floor(P.rage || 0) + '%'), bx, by + bh + 18);
     ctx.restore();
 
+    // 连携窗口高亮提示（放完 U 后 2.6 秒内提示接 I 触发组合技！）
+    if (C.chainWin > 0) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(56, 36, 10, .86)';
+      ctx.fillRect(W / 2 - 92, H - 56, 184, 20);
+      ctx.strokeStyle = '#ffd97a';
+      ctx.strokeRect(W / 2 - 92, H - 56, 184, 20);
+      ctx.fillStyle = '#fff0b3';
+      ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('✦ 立刻按 [I] 触发专属组合技！(' + C.chainWin.toFixed(1) + 's)', W / 2, H - 43);
+      ctx.restore();
+    }
+
     // 房间 / 击杀计数（非 Boss / 非平安采集时显示）
     var hasLiveBoss = C.monsters.some(function (x) { return x.alive && x.isBoss; });
     if (!hasLiveBoss && C.stageId !== 'forest_gather') {
@@ -1634,7 +1882,9 @@
       ctx.strokeStyle = 'rgba(0,0,0,.65)';
       ctx.lineWidth = 3;
       var roomTag = C.totalRooms > 1 ? ('房间 ' + C.room + '/' + C.totalRooms + ' · ') : '';
-      var txt = (C.abyssPillar && C.abyssPillar.alive)
+      var txt = C.stageId === 'okhema_town'
+        ? '🏛 奥赫玛平安主城 · 走近 NPC 按 [J] 交互'
+        : (C.abyssPillar && C.abyssPillar.alive)
         ? '🌀 黑潮深渊裂隙 · 轰碎深渊恶魔柱！'
         : (roomTag + '黑潮清剿  ' + Math.min(C.targetKills || 3, C.kills) + ' / ' + (C.targetKills || 3));
       ctx.strokeText(txt, W / 2, 22);

@@ -18,7 +18,10 @@
     { id: 'abyss_clear', name: '深渊闪光 · 砸柱爆装' },
     { id: 'counter_master', name: '盯抬手破招 · 老秦真传' },
     { id: 'ult_awaken', name: '极境奥义 · 黄金觉醒' },
-    { id: 'pink_gear', name: '封装粉装 · 欧气爆棚' }
+    { id: 'pink_gear', name: '封装粉装 · 欧气爆棚' },
+    { id: 'chain_master', name: '逐火连携 · 组合技破敌' },
+    { id: 'dodge_master', name: '极限闪避 · 绝境反击' },
+    { id: 'town_stroll', name: '奥赫玛漫步 · 平安烟火' }
   ];
 
   var DEFAULT_STATE = function () {

@@ -645,14 +645,16 @@
       }, 'squad-btn'));
       shell.appendChild(bar);
     }
-    var tip = stId === 'forest_gather'
-      ? '平安林地：靠近发光草药/树根按【普攻 J】采集，概率爆粉色【黎明秘银】！'
+    var tip = stId === 'okhema_town'
+      ? '🏛 奥赫玛平安主城：移动靠近广场 NPC 按【J】对话直达铁砧/杂货/祈愿/拍卖，向右走出征！'
+      : stId === 'forest_gather'
+      ? '🌿 平安采集区：找 NPC【安娜】领红药，靠近发光草药/树根按【J】采集爆粉色【黎明秘银】！'
       : stId === 'dungeon_abyss'
-      ? '黑潮深渊裂隙：先轰碎中央【深渊恶魔柱】，再击溃涌出的狂暴精英爆封装粉装！'
+      ? '🌀 黑潮深渊裂隙：轰碎中央【深渊恶魔柱】，用【U→I 组合技】与【O 极境奥义】爆封装粉装！'
       : stId === 'boss_armored'
-      ? '裂甲黑潮据点（2房团本）：清完前哨进祭坛，盯抬手打断【破招 COUNTER!】+ 军阵口令！'
+      ? '⚔ 裂甲黑潮据点：打碎金色霸体触发【BREAK!】，留意红圈与【U→I 组合技】+ 军阵口令！'
       : stId === 'frontline' || stId === 'dungeon_forest'
-      ? '危险地下城多房推进：打完当前房向右走进【GO ➔ 光门】！连击满怒按【O】放极境奥义！'
+      ? '⚔ 危险地下城：小心冲锋兵与红圈法师！试试【U→I 组合技】与【K+J 空中下劈】！'
       : S.combat_start_tip;
     U.toast(tip, 3000, 'jade');
     VG.audio.confirm();
