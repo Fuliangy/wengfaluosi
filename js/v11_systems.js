@@ -167,6 +167,34 @@
       return w;
     },
 
+    /* 检查当前是否已装备本职业五星专武（奥义解锁唯一条件） */
+    canUseUltimate: function (classId) {
+      var w = SYS.getEquipped();
+      var cid = classId || (VG.save && VG.save.classId) || 'phainon';
+      return !!(w && w.rarity === 5 && w.classId === cid);
+    },
+
+    getClassSigName: function (classId) {
+      var cid = classId || (VG.save && VG.save.classId) || 'phainon';
+      var sigs = VG.v11Data ? VG.v11Data.sigWeapons : [];
+      for (var i = 0; i < sigs.length; i++) if (sigs[i].classId === cid) return sigs[i].name;
+      return '本职业五星专武';
+    },
+
+    equipWeapon: function (weaponId, switchClass) {
+      var w = SYS.s.weapons[weaponId];
+      if (!w) return { ok: false, msg: '背包中未找到该武器' };
+      SYS.s.equippedId = weaponId;
+      if (switchClass && w.classId && VG.save) {
+        VG.save.setClass(w.classId);
+      }
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      var cid = (VG.save && VG.save.classId) || 'phainon';
+      var ultTip = (w.rarity === 5 && w.classId === cid) ? '（✦ 已激活极境奥义 O 键！）' : '';
+      return { ok: true, msg: '已装备：' + w.name + (w.plus ? ' +' + w.plus : '') + ultTip };
+    },
+
     getCombatBonus: function () {
       var w = SYS.getEquipped();
       // 专精五较专精一提升不足两成：R1=1.00, R2=1.045, R3=1.09, R4=1.135, R5=1.18

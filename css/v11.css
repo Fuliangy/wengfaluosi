@@ -494,6 +494,104 @@
 .zone-badge.boss { background: rgba(255, 90, 110, .22); color: #ff9eb0; border: 1px solid rgba(255, 90, 110, .55); }
 .zone-badge.abyss { background: rgba(190, 120, 255, .25); color: #e5c6ff; border: 1px solid rgba(200, 130, 255, .6); }
 
+/* ============================================================
+   1.2.6 竖屏掌机一体化模式（彻底杜绝横屏遮挡与选职裁切）
+   ============================================================ */
+.rotate-hint { display: none !important; }
+html.orient-portrait .device {
+  width: min(100vw, 560px);
+  margin: 0 auto;
+  border-left: 1px solid rgba(130, 255, 210, .14);
+  border-right: 1px solid rgba(130, 255, 210, .14);
+  box-shadow: 0 0 40px rgba(0, 0, 0, .55);
+}
+html.orient-portrait .panel.in-deck {
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  padding: 10px 12px 22px !important;
+  gap: 8px;
+}
+/* 选职卡片永不被 flexbox 压扁遮挡！ */
+.class-head { flex: 0 0 auto; }
+.class-strip {
+  flex: 0 0 auto !important;
+  min-height: 152px;
+  gap: 10px !important;
+  padding: 6px 4px 10px !important;
+  align-items: stretch;
+}
+.cls-card {
+  width: 86px !important;
+  flex: 0 0 86px !important;
+  display: flex;
+  flex-direction: column;
+}
+.cls-art {
+  width: 86px !important;
+  height: 112px !important;
+  object-fit: cover;
+  flex: 0 0 auto;
+}
+.cls-info {
+  padding: 4px 3px 5px !important;
+  background: rgba(4, 14, 12, .75);
+}
+.cls-detail {
+  flex: 0 0 auto;
+  margin-top: 2px !important;
+}
+.cls-note { flex: 0 0 auto; }
+
+/* 竖屏右侧 DNF 街机 5 键人体工学布局（上排 U/I/O，下排 K + 大号 J 普攻） */
+html.orient-portrait .pad-right {
+  display: grid !important;
+  grid-template-columns: repeat(3, 52px) !important;
+  grid-template-rows: auto auto !important;
+  gap: 8px !important;
+  right: 10px !important;
+  bottom: 14px !important;
+  align-items: center;
+  justify-items: center;
+}
+html.orient-portrait .ck-s1 { grid-column: 1; grid-row: 1; }
+html.orient-portrait .ck-s2 { grid-column: 2; grid-row: 1; }
+html.orient-portrait .ck-ult { grid-column: 3; grid-row: 1; }
+html.orient-portrait .ck-jump { grid-column: 1; grid-row: 2; width: 52px; height: 52px; }
+html.orient-portrait .ck-atk {
+  grid-column: 2 / span 2;
+  grid-row: 2;
+  width: 106px !important;
+  height: 56px !important;
+  border-radius: 28px !important;
+  font-size: 14px;
+}
+.ck-ult.locked {
+  filter: grayscale(.9) brightness(.58);
+  border-color: rgba(180, 180, 195, .32) !important;
+  box-shadow: none !important;
+  animation: none !important;
+}
+
+/* 奥赫玛枢纽在竖屏下清晰 2 列网格，按钮够大好点 */
+html.orient-portrait .hub-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  gap: 8px;
+}
+html.orient-portrait .sub-scroll {
+  max-height: none !important;
+  overflow-y: visible !important;
+}
+.hub-equip-strip.clickable {
+  cursor: pointer;
+  border-color: rgba(245, 196, 81, .45);
+  transition: background .15s ease, transform .12s ease;
+}
+.hub-equip-strip.clickable:hover {
+  background: rgba(26, 46, 36, .88);
+  transform: translateY(-1px);
+}
+
 /* 手机横屏矮屏 & 面板防裁切兜底 */
 .hub-wrap, .sub-wrap {
   max-height: 100%;

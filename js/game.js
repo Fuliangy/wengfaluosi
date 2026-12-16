@@ -510,19 +510,73 @@
     ctx.fillRect(0, G.H * 0.72, G.W, G.H * 0.28);
     ctx.restore();
 
-    // 四道传承光柱（装饰）
-    var cols = ['#F5C451', '#F48FB1', '#4DD0E1', '#FF7043'];
-    for (var i = 0; i < 4; i++) {
-      var x = 78 + i * 160;
+    // 五道传承光柱（装饰）
+    var cols = ['#F5C451', '#F48FB1', '#4DD0E1', '#FF7043', '#B388FF'];
+    for (var i = 0; i < 5; i++) {
+      var x = 64 + i * 128;
       var a = 0.05 + 0.04 * Math.sin(G.clock * 1.4 + i);
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
-      var lg = ctx.createLinearGradient(x, G.H * 0.42, x, G.H);
+      var lg = ctx.createLinearGradient(x, G.H * 0.32, x, G.H);
       lg.addColorStop(0, 'rgba(0,0,0,0)');
       lg.addColorStop(0.55, hexA(cols[i], a * 2.4));
       lg.addColorStop(1, hexA(cols[i], 0));
       ctx.fillStyle = lg;
-      ctx.fillRect(x - 22, G.H * 0.42, 44, G.H * 0.58);
+      ctx.fillRect(x - 20, G.H * 0.32, 40, G.H * 0.68);
+      ctx.restore();
+    }
+
+    // 竖屏上屏清晰展示当前选中职业的高清极境立绘与名号（零遮挡！）
+    var selId = VG.save && VG.save.classId;
+    var selObj = null;
+    if (selId && G.manifest && G.manifest.assets && G.manifest.assets.classes_1_0) {
+      for (var ci = 0; ci < G.manifest.assets.classes_1_0.length; ci++) {
+        if (G.manifest.assets.classes_1_0[ci].id === selId) selObj = G.manifest.assets.classes_1_0[ci];
+      }
+    }
+    if (selObj) {
+      var hd = VG.assets.img['clsHd:' + selId] || VG.assets.img['clsPixel:' + selId];
+      if (hd) {
+        var breathe = Math.sin(G.clock * 2) * 3;
+        var ih = 290, iw = Math.round(ih * (hd.width / Math.max(1, hd.height)));
+        var px = 148 - iw / 2, py = 36 + breathe;
+        ctx.save();
+        var glow = ctx.createRadialGradient(148, 185, 16, 148, 185, 150);
+        glow.addColorStop(0, hexA(selObj.theme_color || '#8dffd4', 0.34));
+        glow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, 320, G.H);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+        ctx.drawImage(hd, px, py, iw, ih);
+        ctx.imageSmoothingEnabled = false;
+        // 右侧展示职业名、极境原型与定位
+        ctx.textAlign = 'left';
+        ctx.fillStyle = selObj.theme_color || '#eafff6';
+        ctx.font = 'bold 30px "Microsoft YaHei", sans-serif';
+        ctx.fillText(selObj.name, 268, 122);
+        ctx.fillStyle = 'rgba(235,255,248,.9)';
+        ctx.font = 'bold 15px "Microsoft YaHei", sans-serif';
+        ctx.fillText('极境原型 · ' + selObj.demo_hero + '  ｜  ' + selObj.role, 270, 154);
+        ctx.fillStyle = 'rgba(210,240,232,.78)';
+        ctx.font = '13px "Microsoft YaHei", sans-serif';
+        ctx.fillText('主武器：' + selObj.weapon, 270, 184);
+        ctx.fillStyle = '#ffe399';
+        ctx.font = '12px "Microsoft YaHei", sans-serif';
+        ctx.fillText('★ 装备对应五星专武解锁【O 极境奥义】', 270, 214);
+        ctx.fillStyle = 'rgba(180,235,220,.65)';
+        ctx.fillText('提示：下方滑动切换职业，点击确认踏入逐火', 270, 246);
+        ctx.restore();
+      }
+    } else {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#eafff6';
+      ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+      ctx.fillText('逐火传承 · 请在下方选择一道职业', G.W / 2, G.H * 0.48);
+      ctx.fillStyle = 'rgba(190,245,225,.72)';
+      ctx.font = '13px "Microsoft YaHei", sans-serif';
+      ctx.fillText('点选任意职业卡片即可在此预览高清极境立绘与大招演出', G.W / 2, G.H * 0.58);
       ctx.restore();
     }
 

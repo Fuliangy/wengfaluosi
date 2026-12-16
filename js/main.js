@@ -88,69 +88,37 @@
   L.apply = function () {
     var vw = window.innerWidth;
     var vh = window.innerHeight;
-    var portrait = vh >= vw * 1.02;
-    L.portrait = portrait;
-    document.documentElement.classList.toggle('orient-portrait', portrait);
-    document.documentElement.classList.toggle('orient-landscape', !portrait);
+    // 1.2.6：专注竖屏掌机一体化排版（彻底杜绝横屏面板遮挡画布）
+    var portrait = true;
+    L.portrait = true;
+    L.desktop = false;
+    document.documentElement.classList.add('orient-portrait');
+    document.documentElement.classList.remove('orient-landscape');
+    document.documentElement.classList.remove('desktop');
 
     var shell = document.getElementById('screenShell');
     var canvas = document.getElementById('stage');
     if (!shell || !canvas) return;
 
-    var sw, sh;
-    if (portrait) {
-      /* 竖屏：画布贴顶满宽（16:9 锁死），手柄区紧随其下铺满剩余空间 */
-      L.desktop = false;
-      document.documentElement.classList.remove('desktop');
-      var maxW = vw * 0.96;
-      sw = maxW;
-      sh = sw * 9 / 16;
-    } else {
-      var topBar = 40;
-      var desktop = vw >= 1024 && window.matchMedia && window.matchMedia('(hover:hover) and (pointer:fine)').matches;
-      L.desktop = desktop;
-      document.documentElement.classList.toggle('desktop', desktop);
-      if (desktop) {
-        /* 桌面：掌机居中，底部留一条键位带，整机不铺满全屏 */
-        var bodyH = vh - 38 - 24;           // 顶栏 38px + 上下边距各 12px
-        var strip = 118;                    // 底部键位带
-        var availH = bodyH - strip - 14;
-        var availW = vw - 48;
-        sw = Math.min(availW, availH * 16 / 9, 1240);
-        sh = sw * 9 / 16;
-        L.deskTop = Math.max(8, Math.round((availH - sh) / 2) + 8);
-      } else {
-        var padw = Math.min(132, Math.max(84, vw * 0.135));
-        var availHl = vh - topBar - 10;
-        sw = Math.min(vw - padw * 2 - 8, availHl * 16 / 9);
-        sh = sw * 9 / 16;
-        L.deskTop = 0;
-      }
-    }
-    sw = Math.floor(sw);
-    sh = Math.floor(sh);
+    // 限制掌机最大宽度，使上屏 16:9 画布始终不超过视口高度的 44%，给下方交互区留足不遮挡空间
+    var maxWByHeight = (vh - 44) * 0.43 * 16 / 9;
+    var maxW = Math.min(vw * 0.96, 540, Math.max(280, maxWByHeight));
+    var sw = Math.floor(maxW);
+    var sh = Math.floor(sw * 9 / 16);
     L.sw = sw; L.sh = sh;
     L.u = sw / 640;
     shell.style.width = sw + 'px';
     shell.style.height = sh + 'px';
     shell.style.setProperty('--u', L.u + 'px');
 
-    /* 竖屏：画布与手柄区无缝拼接；横屏：恢复居中 */
     var deck = document.getElementById('deckMid');
     var padL = document.getElementById('padLeft');
     var padR = document.getElementById('padRight');
-    var topGap = 8;
-    if (portrait) {
-      shell.style.marginTop = topGap + 'px';
-      if (deck) { deck.style.top = (topGap + sh + 4) + 'px'; deck.style.bottom = '0px'; }
-      if (padL) { padL.style.top = 'auto'; padL.style.bottom = '20px'; }
-      if (padR) { padR.style.top = 'auto'; padR.style.bottom = '20px'; }
-    } else {
-      shell.style.marginTop = (L.deskTop || 0) + 'px';
-      if (deck) { deck.style.top = ''; deck.style.bottom = ''; }
-      if (padL) { padL.style.top = ''; padL.style.bottom = ''; }
-      if (padR) { padR.style.top = ''; padR.style.bottom = ''; }
-    }
+    var topGap = 6;
+    shell.style.marginTop = topGap + 'px';
+    if (deck) { deck.style.top = (topGap + sh + 6) + 'px'; deck.style.bottom = '0px'; }
+    if (padL) { padL.style.top = 'auto'; padL.style.bottom = '18px'; }
+    if (padR) { padR.style.top = 'auto'; padR.style.bottom = '18px'; }
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     canvas.width = Math.max(1, Math.round(sw * dpr));
@@ -165,6 +133,9 @@
   var IN = (VG.input = {
     axis: { x: 0, y: 0 },
     keys: {},
+    dashReq: 0,
+    lastTapDir: 0,
+    lastTapAt: 0,
     fire: function (name) {
       VG.audio.unlock();
       if (VG.game.scene === 'combat' && VG.combat && VG.combat.active) {
@@ -203,6 +174,17 @@
     var k = e.key.toLowerCase();
     if (k === 'shift' || e.metaKey || e.ctrlKey || e.altKey) return;
     if (dirKeys[k]) {
+      if (!IN.keys[k]) {
+        var d = dirKeys[k][0];
+        if (d !== 0) {
+          var nowTap = performance.now();
+          if (IN.lastTapDir === d && nowTap - IN.lastTapAt < 280) {
+            IN.dashReq = d; // DNF 经典双击左右触发前冲跑！
+          }
+          IN.lastTapDir = d;
+          IN.lastTapAt = nowTap;
+        }
+      }
       IN.keys[k] = true;
       refreshAxis();
       e.preventDefault();
@@ -345,9 +327,19 @@
     if (b1) b1.style.setProperty('--cd', (P.cd1 > 0 ? P.cd1 / kit.cd1 : 0).toFixed(3));
     if (b2) b2.style.setProperty('--cd', (P.cd2 > 0 ? P.cd2 / kit.cd2 : 0).toFixed(3));
     if (bu) {
-      var r = Math.max(0, Math.min(1, (P.rage || 0) / 100));
-      bu.style.setProperty('--cd', (1 - r).toFixed(3));
-      bu.classList.toggle('ready', r >= 1);
+      var cid = VG.combat && VG.combat.cls ? VG.combat.cls.id : '';
+      var unlocked = VG.v11 && VG.v11.canUseUltimate ? VG.v11.canUseUltimate(cid) : false;
+      bu.classList.toggle('locked', !unlocked);
+      var sp = bu.querySelector('span');
+      if (sp) sp.textContent = unlocked ? '奥义' : '需专武';
+      if (!unlocked) {
+        bu.style.setProperty('--cd', '1');
+        bu.classList.remove('ready');
+      } else {
+        var r = Math.max(0, Math.min(1, (P.rage || 0) / 100));
+        bu.style.setProperty('--cd', (1 - r).toFixed(3));
+        bu.classList.toggle('ready', r >= 1);
+      }
     }
   }
 

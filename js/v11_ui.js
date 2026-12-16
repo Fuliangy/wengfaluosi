@@ -144,28 +144,34 @@
     header.appendChild(res);
     wrap.appendChild(header);
 
-    // 当前装备与战力条
-    var eqBar = el('div', 'hub-equip-strip');
+    // 当前装备与战力条（点击直接进入🎒装备与行囊换装！）
+    var eqBar = el('div', 'hub-equip-strip clickable');
     var eqLeft = el('span', '');
-    eqLeft.appendChild(el('span', '', '佩兵：'));
+    eqLeft.appendChild(el('span', '', '🎒 当前佩兵：'));
     var eqCls = eq.rarity === 5 ? 'gold' : eq.rarity >= 4.5 ? 'pink' : '';
     var eqNm = el('span', 'hub-equip-name ' + eqCls, eq.name + (eq.plus ? ' +' + eq.plus : '') + (eq.rarity === 5 ? ' [' + VG.v11.refineText(eq.refine) + ']' : ''));
     eqLeft.appendChild(eqNm);
     eqBar.appendChild(eqLeft);
-    eqBar.appendChild(el('span', '', '战力 ' + bonus.powerScore + ' · 暴击 ' + Math.round((bonus.critRate || 0.16) * 100) + '% · 封装粉装 ' + (s.sealedPinks ? s.sealedPinks.length : 0)));
+    var ultOn = VG.v11.canUseUltimate(VG.save && VG.save.classId);
+    eqBar.appendChild(el('span', '', (ultOn ? '✦奥义已解锁' : '🔒需本职专武开奥义') + ' · 点击换装 ➔'));
+    eqBar.addEventListener('pointerdown', function (ev) {
+      ev.stopPropagation();
+      VG.audio && VG.audio.ui();
+      UI11.renderBag(panel);
+    });
     wrap.appendChild(eqBar);
 
     // 八大核心功能网格
     var grid = el('div', 'hub-grid');
     var tiles = [
       { ico: '🗺', name: '世界地图·出征', desc: '平安区搬砖 / 多房危险地下城 / 深渊砸柱爆粉装', cls: 'accent-gold', fn: function () { UI11.renderStages(panel); } },
-      { ico: '✦', name: '神兵祈愿', desc: '0.7% 五职业专武池 · 80/160 保底 · 专精五', cls: 'accent-purple', fn: function () { UI11.renderGacha(panel); } },
+      { ico: '🎒', name: '装备与行囊', desc: '一键换已抽神兵 / 解封粉装 / 查看专武奥义状态', cls: 'accent-pink', fn: function () { UI11.renderBag(panel); } },
+      { ico: '✦', name: '神兵祈愿', desc: '0.7% 五职业专武池 · 80/160 保底 · 装备解锁奥义', cls: 'accent-purple', fn: function () { UI11.renderGacha(panel); } },
       { ico: '⚒', name: '工坊铁砧', desc: '晶屑强化武器 · +10 以上失败碎武！', cls: 'accent-gold', fn: function () { UI11.renderAnvil(panel); } },
-      { ico: '🛒', name: '奇美拉杂货', desc: '止血红药 / 蜜麦疲劳药 / 复活币 / 保护符', cls: '', fn: function () { UI11.renderShop(panel); } },
-      { ico: '⚖', name: '迷迷拍卖行', desc: '空间锚点高价变现 · 5% 税 · 拒当冤大头', cls: 'accent-pink', fn: function () { UI11.renderAuction(panel); } },
+      { ico: '🛒', name: '奇美拉杂货', desc: '止血红药 / 蜜麦疲劳药 / 复活币 / 深渊券', cls: '', fn: function () { UI11.renderShop(panel); } },
+      { ico: '⚖', name: '迷迷拍卖行', desc: '空间锚点高价变现 · 5% 税 · 试探霍克彩蛋', cls: '', fn: function () { UI11.renderAuction(panel); } },
       { ico: '✎', name: '梦叶论坛', desc: '手写涂鸦发帖 · 围观甘雨双金与风神热帖', cls: '', fn: function () { UI11.renderForum(panel); } },
-      { ico: '🏆', name: '榜单与公会', desc: '三国天梯总榜 · 千岩演兵营与西风小队', cls: '', fn: function () { UI11.renderBoard(panel); } },
-      { ico: '🗺', name: '出境探索', desc: '试着携带浮梦叶跨出须弥、璃月、蒙德边界', cls: '', fn: function () { UI11.triggerBorderWarning(); } }
+      { ico: '🏆', name: '榜单与出境', desc: '三国天梯总榜 & 边界断连彩蛋', cls: '', fn: function () { UI11.renderBoard(panel); } }
     ];
 
     tiles.forEach(function (t) {
@@ -427,6 +433,9 @@
         grid.appendChild(box);
       });
       wrap.appendChild(grid);
+      var bagGo = el('div', 'panel-actions');
+      bagGo.appendChild(btn('🎒 前往装备与行囊 · 切换神兵武器', function () { UI11.renderBag(panel); }, 'primary small'));
+      wrap.appendChild(bagGo);
     }
   };
 
@@ -634,6 +643,88 @@
       card.appendChild(row);
       list.appendChild(card);
     });
+    wrap.appendChild(list);
+    var bFoot = el('div', 'panel-actions');
+    bFoot.appendChild(btn('🗺 试着跨出三国边界（出境提示彩蛋）', function () { UI11.triggerBorderWarning(); }, 'ghost small'));
+    wrap.appendChild(bFoot);
+  };
+
+  /* ---------------- 11. 🎒 独立装备与行囊面板（一键换武器 / 解封粉装 / 专武奥义状态） ---------------- */
+  UI11.renderBag = function (panel) {
+    var wrap = makeSubHeader(panel, '🎒 装备与行囊 · 武器换装');
+    var s = VG.v11.s;
+    var curClsId = (VG.save && VG.save.classId) || 'phainon';
+    var clsMap = { phainon: '负世剑士', hyacine: '晨昏医师', anaxa: '理性术士', tribbie: '门径祭司', castorice: '冥镰使' };
+    var ultUnlocked = VG.v11.canUseUltimate(curClsId);
+
+    var banner = el('div', 'v11-card ' + (ultUnlocked ? 'gold' : ''));
+    banner.appendChild(el('strong', '', '当前职业：【' + (clsMap[curClsId] || curClsId) + '】 ｜ 奥义状态：' + (ultUnlocked ? '✦ 已装备本职专武，极境奥义 [O] 已解锁！' : '🔒 未装备本职五星专武【' + VG.v11.getClassSigName(curClsId) + '】')));
+    banner.appendChild(el('div', 'v11-muted', '提示：抽到其他职业的五星专武，也可在此一键「装备并切换对应职业」立即体验其专属极境奥义！'));
+    wrap.appendChild(banner);
+
+    var list = el('div', 'sub-scroll');
+    var wIds = Object.keys(s.weapons);
+    wIds.sort(function (a, b) { return (s.weapons[b].rarity || 0) - (s.weapons[a].rarity || 0); });
+    wIds.forEach(function (id) {
+      var wp = s.weapons[id];
+      var isEq = s.equippedId === wp.id;
+      var card = el('div', 'v11-card ' + (wp.rarity === 5 ? 'gold' : wp.rarity >= 4.5 ? 'pink' : ''));
+      var r1 = el('div', 'v11-row');
+      var tag = wp.rarity === 5 ? '★★★★★ 专武' : wp.rarity >= 4.5 ? '✦ 绑定粉装' : '白板新手';
+      r1.appendChild(el('strong', '', wp.name + (wp.plus ? ' +' + wp.plus : '') + (wp.rarity === 5 ? ' [' + VG.v11.refineText(wp.refine) + ']' : '')));
+      r1.appendChild(el('span', 'res-pill ' + (wp.rarity === 5 ? 'gold' : wp.rarity >= 4.5 ? 'pink' : ''), isEq ? '✔ 已装备' : tag));
+      card.appendChild(r1);
+      var ownerCls = wp.classId ? ('专属职业：' + (clsMap[wp.classId] || wp.classId) + '（装备解锁奥义）') : '全职业通用';
+      card.appendChild(el('div', 'v11-muted', '基础攻击 ' + (wp.atk || 10) + ' ｜ ' + ownerCls));
+      var r2 = el('div', 'v11-row');
+      if (!isEq) {
+        r2.appendChild(btn('立刻装备', function () {
+          var r = VG.v11.equipWeapon(wp.id, false);
+          VG.ui.toast(r.msg, 2400, 'jade');
+          UI11.renderBag(panel);
+        }, 'primary small'));
+      }
+      if (wp.rarity === 5 && wp.classId && wp.classId !== curClsId) {
+        r2.appendChild(btn('装备并切至【' + clsMap[wp.classId] + '】开奥义', function () {
+          var r = VG.v11.equipWeapon(wp.id, true);
+          VG.ui.toast(r.msg, 2600, 'jade');
+          UI11.renderBag(panel);
+        }, 'primary small', '✦'));
+      }
+      r2.appendChild(btn('去铁砧强化', function () {
+        VG.v11.equipWeapon(wp.id, false);
+        UI11.renderAnvil(panel);
+      }, 'ghost small', '⚒'));
+      card.appendChild(r2);
+      list.appendChild(card);
+    });
+
+    (s.sealedPinks || []).forEach(function (pk) {
+      var pCard = el('div', 'v11-card pink');
+      var pr1 = el('div', 'v11-row');
+      pr1.appendChild(el('strong', '', '📦 未解封 ' + pk.name + '（ATK ' + pk.atk + '）'));
+      pr1.appendChild(btn('滴血解封并装备', function () {
+        var r = VG.v11.unsealPink(pk.uid);
+        VG.ui.toast(r.msg, 2400, 'pink');
+        UI11.renderBag(panel);
+      }, 'primary small'));
+      pCard.appendChild(pr1);
+      list.appendChild(pCard);
+    });
+
+    var matCard = el('div', 'v11-card');
+    matCard.appendChild(el('strong', '', '📦 随身行囊耗材'));
+    matCard.appendChild(el('div', 'v11-muted',
+      '💰 金币 ' + s.coins + ' ｜ 💎 黑潮晶屑 ' + (s.mats.blacktide_shard || 0) + ' ｜ ✦ 黎明秘银 ' + (s.mats.dawn_mithril || 0) +
+      ' ｜ 🧪 红药 ' + (s.items.red_potion || 0) + ' ｜ 🍯 疲劳药 ' + (s.items.honey_fatigue || 0) +
+      ' ｜ 🪙 复活币 ' + (s.items.revive_coin || 0) + ' ｜ 🛡 保护符 ' + (s.items.protect_charm || 0) + ' ｜ 🎫 深渊券 ' + (s.items.abyss_ticket || 0)));
+    if ((s.items.honey_fatigue || 0) > 0) {
+      matCard.appendChild(btn('🍯 喝一瓶蜜麦疲劳药 (+35% 疲劳)', function () {
+        VG.v11.useItem('honey_fatigue');
+        UI11.renderBag(panel);
+      }, 'ghost small'));
+    }
+    list.appendChild(matCard);
     wrap.appendChild(list);
   };
 

@@ -95,10 +95,11 @@
     C.tipT = 2.6;
     C.P = {
       x: 118, y: 300, z: 0, vz: 0,
-      hp: 120, maxHp: 120, shield: 0, rage: 25,
+      hp: 120, maxHp: 120, shield: 0, rage: 0,
       facing: 1, cd1: 0, cd2: 0,
       atkCd: 0, combo: 0, comboT: 0, atkAnim: 0,
       hurt: 0, invul: 0, hop: 0, bob: 0,
+      stride: 0, stepDustT: 0, dashing: false, dashHold: 0, moving: false,
       speedBuff: 0, markTarget: null
     };
     C.spawnRoom(1);
@@ -302,17 +303,25 @@
     else if (name === 'ult') C.ultimate();
   };
 
-  /* 极境奥义（满怒气按 O 释放，高清立绘横幅切入 + 全屏必杀技） */
+  /* 极境奥义（必须装备本职业五星专武且满怒气按 O 释放！） */
   C.ultimate = function () {
     var P = C.P;
-    if (!P || (P.rage || 0) < 100) {
+    if (!P) return;
+    var cid = C.cls.id;
+    var hasSig = VG.v11 && VG.v11.canUseUltimate ? VG.v11.canUseUltimate(cid) : false;
+    if (!hasSig) {
+      var sigNm = VG.v11 ? VG.v11.getClassSigName(cid) : '本职业五星专武';
+      VG.ui.toast('🔒 需先抽到并装备本职业五星专武【' + sigNm + '】，方可解放极境奥义！', 2600, 'pink');
+      VG.audio.cooldown();
+      return;
+    }
+    if ((P.rage || 0) < 100) {
       VG.ui.toast('怒气未满（当前 ' + Math.floor(P.rage || 0) + '%），多打连击攒满 100% 按 O 释放极境奥义！', 1600);
       VG.audio.cooldown();
       return;
     }
     P.rage = 0;
     P.invul = 2.2;
-    var cid = C.cls.id;
     var ultTitles = {
       phainon: '金色黎明 · 负世断潮',
       hyacine: '彩虹天幕 · 晨昏大愈',
@@ -346,7 +355,9 @@
     if (!ap || !ap.alive) return;
     ap.hp -= dmg;
     ap.flash = 0.16;
-    C.P.rage = Math.min(100, (C.P.rage || 0) + 12);
+    if (VG.v11 && VG.v11.canUseUltimate(C.cls.id)) {
+      C.P.rage = Math.min(100, (C.P.rage || 0) + 12);
+    }
     FX.slash(ap.x, ap.y - 54, '#e0b0ff', true);
     FX.dmg(ap.x + (Math.random() - 0.5) * 18, ap.y - 108, dmg, '#f3d0ff');
     FX.shakeScreen(4.5, 0.16);
@@ -415,6 +426,24 @@
       }
       return;
     }
+    // DNF 经典前冲斩（疾跑中按普攻 = 突进重斩 + 击飞！）
+    if (P.dashing && C.stageId !== 'forest_gather' && C.stageId !== 'okhema_town') {
+      P.dashing = false;
+      P.atkCd = 0.42;
+      P.atkAnim = 0.34;
+      P.x = Math.max(52, Math.min(W - 46, P.x + P.facing * 32));
+      FX.burst(P.x - P.facing * 18, P.y - 2, 10, { color: 'rgba(215,205,185,.9)', speedMax: 55, lifeMax: 0.35 });
+      FX.slash(P.x + P.facing * 26, P.y - 42, C.kit.color, true);
+      FX.dmg(P.x, P.y - 88, '前冲斩！', '#ffe38a');
+      VG.audio.swing();
+      for (var di = 0; di < C.monsters.length; di++) {
+        var dm = C.monsters[di];
+        if (dm.alive && Math.abs(dm.x - P.x) < 88 && Math.abs(dm.y - P.y) < 46) {
+          hitMonster(dm, 62, { heavy: true, launch: 140, knock: 20 });
+        }
+      }
+      return;
+    }
     // 安全林地优先检测采集/挖矿点
     if (C.stageId === 'forest_gather' && C.nodes.length) {
       for (var ni = 0; ni < C.nodes.length; ni++) {
@@ -479,8 +508,12 @@
     P.facing = faceTargetX();
     if (cid === 'castorice') {
       P.combo = (P.combo + 1) % 3;
-      P.atkCd = 0.44;
-      P.atkAnim = 0.34;
+      P.comboT = 0.75;
+      P.atkCd = P.combo === 2 ? 0.46 : 0.30;
+      P.atkAnim = P.combo === 2 ? 0.36 : 0.24;
+      // DNF 挥镰前踏步 + 脚底踩实扬尘
+      P.x = Math.max(52, Math.min(W - 46, P.x + P.facing * (P.combo === 2 ? 9 : 5)));
+      FX.burst(P.x - P.facing * 6, P.y, 4, { color: 'rgba(200,190,175,.75)', speedMax: 26, lifeMax: 0.28 });
       var cdmg = P.combo === 2 ? 56 : 36;
       var hitC = false;
       for (var ci = 0; ci < C.monsters.length; ci++) {
@@ -501,8 +534,12 @@
     }
     if (cid === 'phainon') {
       P.combo = (P.combo + 1) % 3;
-      P.atkCd = 0.42;
-      P.atkAnim = 0.34;
+      P.comboT = 0.75;
+      P.atkCd = P.combo === 2 ? 0.46 : 0.29;
+      P.atkAnim = P.combo === 2 ? 0.36 : 0.24;
+      // DNF 鬼剑士三段斩前踏步踩实
+      P.x = Math.max(52, Math.min(W - 46, P.x + P.facing * (P.combo === 2 ? 10 : 5)));
+      FX.burst(P.x - P.facing * 6, P.y, 4, { color: 'rgba(210,198,178,.75)', speedMax: 26, lifeMax: 0.28 });
       var dmg = P.combo === 2 ? 52 : 34;
       var reach = 52;
       var hitAny = false;
@@ -636,7 +673,7 @@
     var isChain = C.chainWin > 0;
     if (isChain) {
       C.chainWin = 0;
-      P.rage = Math.min(100, (P.rage || 0) + 18);
+      if (VG.v11 && VG.v11.canUseUltimate(cid)) P.rage = Math.min(100, (P.rage || 0) + 18);
       VG.save && VG.save.unlock('chain_master');
       var chainNames = {
         phainon: '组合技 · 黎明裂空双斩！',
@@ -725,7 +762,9 @@
     if (!m.alive) return;
     C.hitCombo = (C.hitCombo || 0) + 1;
     C.hitComboT = 2.8;
-    C.P.rage = Math.min(100, (C.P.rage || 0) + (o.heavy ? 11 : 6));
+    if (VG.v11 && VG.v11.canUseUltimate(C.cls.id)) {
+      C.P.rage = Math.min(100, (C.P.rage || 0) + (o.heavy ? 11 : 6));
+    }
     var bonus = (VG.v11 && C.stageId !== 'prologue') ? VG.v11.getCombatBonus() : { dmgMul: 1, critRate: 0.16 };
     var mul = bonus.dmgMul + Math.min(0.15, C.hitCombo * 0.01);
     if (m.mark > 0) mul += 0.5;
@@ -898,14 +937,54 @@
 
     if (canAct) {
       var len = Math.sqrt(ax * ax + ay * ay);
-      if (len > 0.05) {
+      // DNF 双击左右或摇杆推满持续 0.26s 触发前冲疾跑
+      if (VG.input.dashReq) {
+        P.dashing = true;
+        P.facing = VG.input.dashReq > 0 ? 1 : -1;
+        VG.input.dashReq = 0;
+        FX.burst(P.x - P.facing * 10, P.y, 6, { color: 'rgba(220,210,190,.85)', speedMax: 42, lifeMax: 0.32 });
+      }
+      if (len > 0.08) {
         var nx = ax / Math.max(1, len), ny = ay / Math.max(1, len);
-        var sp = SPEED * (P.speedBuff > 0 ? 1.35 : 1);
+        if (Math.abs(ax) > 0.85) {
+          P.dashHold = (P.dashHold || 0) + dt;
+          if (P.dashHold > 0.26 && !P.dashing && P.atkAnim <= 0) {
+            P.dashing = true;
+            FX.burst(P.x - P.facing * 10, P.y, 5, { color: 'rgba(220,210,190,.8)', speedMax: 38, lifeMax: 0.3 });
+          }
+        } else {
+          P.dashHold = 0;
+        }
+        // DNF 定步手感：攻击挥砍时脚下踩实（仅允许极微调，绝不滑步飘移！）
+        var atkRoot = P.atkAnim > 0 ? 0.14 : 1;
+        if (P.atkAnim > 0) P.dashing = false;
+        var sp = SPEED * (P.dashing ? 1.48 : 1) * (P.speedBuff > 0 ? 1.25 : 1) * atkRoot;
         P.x += nx * sp * dt;
         P.y += ny * sp * 0.72 * dt;
-        if (Math.abs(ax) > 0.2) P.facing = ax > 0 ? 1 : -1;
-        P.bob += dt * 10;
+        if (Math.abs(ax) > 0.15 && P.atkAnim <= 0) P.facing = ax > 0 ? 1 : -1;
+        P.moving = P.atkAnim <= 0;
+        P.stride = (P.stride || 0) + dt * (P.dashing ? 16 : 11);
+        // 脚步落地尘烟反馈（老 DNF 踏地实感！）
+        P.stepDustT = (P.stepDustT || 0) - dt;
+        if (P.moving && P.z <= 0 && P.stepDustT <= 0) {
+          P.stepDustT = P.dashing ? 0.12 : 0.26;
+          FX.spawn({
+            x: P.x - P.facing * 6 + (Math.random() - 0.5) * 6,
+            y: P.y - 1,
+            vx: -P.facing * (P.dashing ? 28 : 12),
+            vy: -10 - Math.random() * 10,
+            g: 25, life: 0.26, size: P.dashing ? 2.4 : 1.7,
+            color: 'rgba(215,205,185,.72)'
+          });
+        }
       } else {
+        if (P.dashing) {
+          FX.burst(P.x + P.facing * 8, P.y, 4, { color: 'rgba(215,205,185,.75)', speedMax: 24, lifeMax: 0.24 });
+        }
+        P.moving = false;
+        P.dashing = false;
+        P.dashHold = 0;
+        P.stride = 0;
         P.bob += dt * 2.2;
       }
       P.x = Math.max(52, Math.min(W - 46, P.x));
@@ -1246,8 +1325,8 @@
     if (P.invul > 0) {
       // 跳跃无敌帧擦弹触发【极限闪避 DODGE!】
       if (P.hop > 0) {
-        P.rage = Math.min(100, (P.rage || 0) + 15);
-        FX.dmg(P.x, P.y - 96, '极限闪避 DODGE! +15怒', '#8ef2c4');
+        if (VG.v11 && VG.v11.canUseUltimate(C.cls.id)) P.rage = Math.min(100, (P.rage || 0) + 15);
+        FX.dmg(P.x, P.y - 96, '极限闪避 DODGE!', '#8ef2c4');
         VG.save && VG.save.unlock('dodge_master');
         VG.audio.warmScale(3);
       }
@@ -1555,11 +1634,23 @@
 
   function drawPlayer(ctx, P) {
     var spr = VG.save.gender === 'female' ? VG.assets.sprite.travelerFemale : VG.assets.sprite.travelerMale;
-    VG.game.shadow(ctx, P.x, P.y, 16);
+    // 紧贴脚底的扎实阴影（跳跃时缩小，增强落地实感）
+    var shW = Math.max(9, 17 - P.z * 0.14);
+    ctx.save();
+    ctx.globalAlpha = Math.max(0.24, 0.56 - P.z * 0.008);
+    ctx.fillStyle = '#03060a';
+    ctx.beginPath();
+    ctx.ellipse(P.x, P.y + 1, shW, shW * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
     ctx.save();
     if (P.invul > 0 && Math.floor(C.t * 20) % 2 === 0) ctx.globalAlpha = 0.6;
-    var bob = Math.sin(P.bob) * (P.atkCd > 0 ? 1.2 : 1.8);
-    VG.assets.drawAnchor(ctx, spr, P.x, P.y - P.z * 0.35 + bob, P.facing < 0);
+    // DNF 踏步节拍（脚踩实后微弹起，绝非上下飘荡）+ 前冲前倾姿态
+    var stepLift = P.moving ? -Math.abs(Math.sin(P.stride || 0)) * (P.dashing ? 3.8 : 2.2) : Math.sin(P.bob) * 0.7;
+    var lean = P.dashing ? (0.13 * P.facing) : (P.moving ? 0.05 * P.facing : 0);
+    ctx.translate(P.x, P.y - P.z * 0.35 + stepLift);
+    if (lean) ctx.rotate(lean);
+    VG.assets.drawAnchor(ctx, spr, 0, 0, P.facing < 0);
     ctx.restore();
 
     // 护盾
@@ -1846,16 +1937,24 @@
       ctx.fillStyle = 'rgba(140,220,255,.85)';
       ctx.fillRect(bx, by - 3, bw * Math.min(1, P.shield / 30), 2);
     }
-    // 怒气/觉醒槽（满 100% 按 O 释放极境奥义）
-    ctx.fillStyle = 'rgba(10,6,18,.7)';
+    // 怒气/觉醒槽（仅装备本职业五星专武后解锁！）
+    var ultOk = VG.v11 && VG.v11.canUseUltimate(C.cls.id);
+    ctx.fillStyle = 'rgba(10,6,18,.75)';
     ctx.fillRect(bx, by + bh + 3, bw, 4);
-    var rPct = Math.max(0, Math.min(1, (P.rage || 0) / 100));
-    ctx.fillStyle = rPct >= 1 ? '#ffd97a' : '#c084fc';
-    ctx.fillRect(bx, by + bh + 3, bw * rPct, 4);
-    ctx.fillStyle = rPct >= 1 ? '#ffe699' : '#d9fff0';
-    ctx.font = '9px "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.fillText(C.cls.name + (rPct >= 1 ? ' · [按 O 放极境奥义!]' : ' · 怒气 ' + Math.floor(P.rage || 0) + '%'), bx, by + bh + 18);
+    if (ultOk) {
+      var rPct = Math.max(0, Math.min(1, (P.rage || 0) / 100));
+      ctx.fillStyle = rPct >= 1 ? '#ffd97a' : '#c084fc';
+      ctx.fillRect(bx, by + bh + 3, bw * rPct, 4);
+      ctx.fillStyle = rPct >= 1 ? '#ffe699' : '#d9fff0';
+      ctx.font = '9px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(C.cls.name + (rPct >= 1 ? ' · [按 O 放极境奥义!]' : ' · 专武怒气 ' + Math.floor(P.rage || 0) + '%'), bx, by + bh + 18);
+    } else {
+      ctx.fillStyle = 'rgba(160,175,180,.55)';
+      ctx.font = '9px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(C.cls.name + ' · 🔒装备本职专武开奥义', bx, by + bh + 18);
+    }
     ctx.restore();
 
     // 连携窗口高亮提示（放完 U 后 2.6 秒内提示接 I 触发组合技！）

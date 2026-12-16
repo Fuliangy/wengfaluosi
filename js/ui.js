@@ -517,6 +517,11 @@
       confirmBtn.querySelector('.btn-label').textContent = '以【' + c.name + '】之姿 · 踏入逐火';
     };
 
+    if (!VG.save.classId && M.assets.classes_1_0.length) {
+      VG.save.setClass(M.assets.classes_1_0[0].id);
+      var firstCard = strip.querySelector('.cls-card');
+      if (firstCard) firstCard.classList.add('on');
+    }
     if (VG.save.classId) U._renderDetail(VG.save.classId);
 
     function selectClass(id) {
