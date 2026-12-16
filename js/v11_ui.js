@@ -133,7 +133,7 @@
     var header = el('div', 'hub-header');
     var tb = el('div', 'hub-title-box');
     tb.appendChild(el('span', 'sub-title', '前线城邦 · 奥赫玛'));
-    tb.appendChild(el('span', 'hub-ver-tag', '1.1 三国首更'));
+    tb.appendChild(el('span', 'hub-ver-tag', '1.1.5 三国烟火'));
     header.appendChild(tb);
 
     var res = el('div', 'hub-res-bar');
@@ -186,12 +186,18 @@
     });
     wrap.appendChild(grid);
 
-    // 底部快捷操作（保留 1.0 空树屋 / 战绩卡 / 重选）
+    // 底部快捷操作（保留 1.0 空树屋 / 战绩卡 / 重选 + 新增层岩茶棚与拓印新叶）
     var foot = el('div', 'hub-foot-actions');
+    foot.appendChild(btn('🍵 层岩茶棚歇脚', function () { UI11.showTeaEvent(panel); }, 'primary small'));
+    foot.appendChild(btn('🍃 拓印子叶', function () {
+      var r = VG.v11.mintNewLeaf();
+      VG.ui.toast(r.msg, 2800, r.ok ? 'jade' : 'pink');
+      UI11.buildOkhemaHub(panel);
+    }, 'ghost small'));
     foot.appendChild(btn('折返空树屋', function () { VG.audio.back(); VG.game.enter('empty'); }, 'ghost small', '⌂'));
-    foot.appendChild(btn('战绩留念卡', function () { VG.audio.confirm(); VG.game.enter('card'); }, 'primary small', '▤'));
-    foot.appendChild(btn('切换职业 / 冥镰使', function () { VG.game.enter('classes'); }, 'ghost small', '↺'));
-    foot.appendChild(btn('1.1 告示', function () { UI11.showUpdateNotice(true); }, 'ghost small', '📜'));
+    foot.appendChild(btn('战绩留念卡', function () { VG.audio.confirm(); VG.game.enter('card'); }, 'ghost small', '▤'));
+    foot.appendChild(btn('切换职业', function () { VG.game.enter('classes'); }, 'ghost small', '↺'));
+    foot.appendChild(btn('更新告示', function () { UI11.showUpdateNotice(true); }, 'ghost small', '📜'));
     wrap.appendChild(foot);
 
     panel.appendChild(wrap);
@@ -353,20 +359,23 @@
     wrap.appendChild(banner);
 
     var act = el('div', 'v11-row');
-    act.appendChild(btn('单抽祈愿（300 金币）', function () {
-      var r = VG.v11.pullGacha(1);
+    function runPullWithMeteor(n) {
+      var r = VG.v11.pullGacha(n);
       if (!r.ok) { VG.ui.toast(r.msg, 2200, 'pink'); return; }
-      lastPullResults = r.results;
-      if (r.hasGold) VG.ui.toast('✦ 金光破空！获得五星逐火神兵！', 2600, 'jade');
-      UI11.renderGacha(panel);
-    }, 'ghost'));
-    act.appendChild(btn('十连祈愿（3000 金币）', function () {
-      var r = VG.v11.pullGacha(10);
-      if (!r.ok) { VG.ui.toast(r.msg, 2200, 'pink'); return; }
-      lastPullResults = r.results;
-      if (r.hasGold) VG.ui.toast('✦ 流星璀璨！十连出金啦！', 2800, 'jade');
-      UI11.renderGacha(panel);
-    }, 'primary', '✦'));
+      var hasPurple = r.results.some(function (x) { return x.rarity === 4; });
+      var tone = r.hasGold ? 'gold' : hasPurple ? 'purple' : 'blue';
+      var ov = el('div', 'meteor-overlay ' + tone);
+      ov.appendChild(el('div', 'meteor-streak'));
+      document.body.appendChild(ov);
+      setTimeout(function () {
+        ov.remove();
+        lastPullResults = r.results;
+        if (r.hasGold) VG.ui.toast('✦ 流星璀璨！获得五星逐火神兵！', 2800, 'jade');
+        UI11.renderGacha(panel);
+      }, 640);
+    }
+    act.appendChild(btn('单抽祈愿（300 金币）', function () { runPullWithMeteor(1); }, 'ghost'));
+    act.appendChild(btn('十连祈愿（3000 金币）', function () { runPullWithMeteor(10); }, 'primary', '✦'));
     wrap.appendChild(act);
 
     if (lastPullResults.length) {
@@ -416,6 +425,16 @@
       list.appendChild(card);
     });
     wrap.appendChild(list);
+    var hawkeBar = el('div', 'v11-card gold');
+    var hr = el('div', 'v11-row');
+    hr.appendChild(el('span', 'v11-muted', '蒙德酒馆彩蛋：带着粉色【黎明秘银】去逗逗压价二道贩子霍克？'));
+    hr.appendChild(btn('试探奸商霍克（西风骑士剧情）', function () {
+      var r = VG.v11.bustHawke();
+      VG.ui.toast(r.msg, 3200, r.ok ? 'jade' : 'pink');
+      UI11.renderAuction(panel);
+    }, 'primary small', '⚔'));
+    hawkeBar.appendChild(hr);
+    wrap.appendChild(hawkeBar);
   };
 
   /* ---------------- 6. 手写涂鸦 · 梦叶论坛 ---------------- */
@@ -575,5 +594,30 @@
     modal.addEventListener('pointerdown', function (ev) { if (ev.target === modal) modal.remove(); });
     document.body.appendChild(modal);
     VG.ui.toast('彩蛋徽章解锁：三国边界 · 暂不支持', 2200, 'pink');
+  };
+
+  /* ---------------- 9. 层岩茶棚歇脚偶遇弹窗 ---------------- */
+  UI11.showTeaEvent = function (panel) {
+    var ev = VG.v11.visitTeaStall();
+    var old = document.querySelector('.v11-modal');
+    if (old) old.remove();
+    var modal = el('div', 'v11-modal');
+    var box = el('div', 'v11-modal-box');
+    box.appendChild(el('div', 'scene-tag gold', '层岩东口 · 芦席茶棚偶遇'));
+    box.appendChild(el('h3', 'sub-title', '🍵 ' + ev.title));
+    var p = el('p', 'ending-line', ev.text);
+    p.style.margin = '10px 0';
+    box.appendChild(p);
+    box.appendChild(el('div', 'v11-muted', '（已顺带歇脚恢复光合与每日疲劳！）'));
+    var act = el('div', 'panel-actions');
+    act.style.marginTop = '10px';
+    act.appendChild(btn('收好茶资 · 返回奥赫玛', function () {
+      modal.remove();
+      UI11.buildOkhemaHub(panel);
+    }, 'primary'));
+    box.appendChild(act);
+    modal.appendChild(box);
+    modal.addEventListener('pointerdown', function (e2) { if (e2.target === modal) { modal.remove(); UI11.buildOkhemaHub(panel); } });
+    document.body.appendChild(modal);
   };
 })();

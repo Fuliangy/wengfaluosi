@@ -1,6 +1,6 @@
 ﻿window.__VG_MANIFEST__ = {
   "game_title": "翁法罗斯战记",
-  "subtitle": "1.1 三国首更 · 奥赫玛前线完整版",
+  "subtitle": "1.1.5 三国烟火 · 奥赫玛前线完整版",
   "device_name": "千夜浮梦叶",
   "disclaimer": "本书同人免费福利小游戏，无任何真实充值入口。",
   "assets": {

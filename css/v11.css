@@ -300,6 +300,50 @@
   to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
+/* 流星祈愿过场光幕 */
+.meteor-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 98;
+  pointer-events: none;
+  background: radial-gradient(circle at 75% 22%, rgba(255, 224, 130, .42), rgba(8, 12, 26, .88) 65%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  animation: meteorFade .68s ease forwards;
+}
+.meteor-overlay.purple {
+  background: radial-gradient(circle at 75% 22%, rgba(190, 140, 255, .42), rgba(10, 8, 26, .88) 65%);
+}
+.meteor-overlay.blue {
+  background: radial-gradient(circle at 75% 22%, rgba(110, 230, 200, .34), rgba(6, 16, 22, .85) 65%);
+}
+.meteor-streak {
+  width: 260px;
+  height: 4px;
+  border-radius: 999px;
+  background: linear-gradient(90deg, rgba(255,255,255,0), #fff6cc 70%, #ffffff);
+  box-shadow: 0 0 22px #ffd97a, 0 0 44px #ffae33;
+  transform: rotate(-28deg);
+  animation: meteorFly .62s cubic-bezier(.16,.84,.44,1) forwards;
+}
+.meteor-overlay.purple .meteor-streak {
+  box-shadow: 0 0 22px #c89bff, 0 0 44px #8b4dff;
+}
+.meteor-overlay.blue .meteor-streak {
+  box-shadow: 0 0 18px #7ff0d2, 0 0 36px #3ac4a2;
+}
+@keyframes meteorFly {
+  from { transform: translate(180px, -140px) rotate(-28deg) scaleX(.5); opacity: 1; }
+  to { transform: translate(-200px, 150px) rotate(-28deg) scaleX(1.35); opacity: 0; }
+}
+@keyframes meteorFade {
+  0% { opacity: 0; }
+  18% { opacity: 1; }
+  78% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
 /* 梦叶论坛与手写涂鸦板 */
 .forum-post {
   padding: 8px 10px;

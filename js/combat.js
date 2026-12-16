@@ -70,6 +70,8 @@
     C.t = 0;
     C.hitstop = 0;
     C.kills = 0;
+    C.hitCombo = 0;
+    C.hitComboT = 0;
     C.victoryT = -1;
     C.ended = false;
     C.projs = [];
@@ -466,9 +468,23 @@
   function hitMonster(m, dmg, o) {
     o = o || {};
     if (!m.alive) return;
+    C.hitCombo = (C.hitCombo || 0) + 1;
+    C.hitComboT = 2.8;
     var mul = (VG.v11 && C.stageId !== 'prologue') ? VG.v11.getCombatBonus().dmgMul : 1;
+    mul += Math.min(0.15, C.hitCombo * 0.01);
     if (m.mark > 0) mul += 0.5;
     dmg = Math.round(dmg * mul);
+    // 五大专武局内专属光效
+    var eqId = VG.v11 ? VG.v11.getEquipped().id : '';
+    if (eqId === 'w_phainon' && o.heavy) {
+      FX.burst(m.x, m.y - 52, 14, { color: '#ffe38a', speedMax: 95, lifeMax: 0.55 });
+    } else if (eqId === 'w_anaxa' && m.mark > 0) {
+      FX.burst(m.x, m.y - 54, 10, { color: '#66e8ff', speedMax: 80, lifeMax: 0.45 });
+    } else if (eqId === 'w_tribbie' && C.hitCombo % 3 === 0) {
+      FX.burst(m.x, m.y - 50, 10, { color: '#ff9d66', speedMax: 85, lifeMax: 0.45 });
+    } else if (eqId === 'w_castorice' && o.heavy) {
+      FX.burst(m.x, m.y - 54, 16, { color: '#c49bff', speedMax: 105, lifeMax: 0.6 });
+    }
     m.hp -= dmg;
     m.flash = 0.16;
     m.shake = 0.22;
@@ -655,15 +671,30 @@
           m.t = 0;
         }
       } else if (m.state === 'wind') {
-        if (m.t > 0.55) {
+        if (m.isBoss && !m.phase2 && m.hp < m.maxHp * 0.5) {
+          m.phase2 = true;
+          FX.shakeScreen(6, 0.38);
+          FX.flashScreen('rgba(255,60,90,.42)', 0.25);
+          FX.dmg(m.x, m.y - 124, '黑雾狂暴！二段变招', '#ff708d');
+          VG.ui.toast('秦什长怒喝：“头目狂暴了！盯住右肩，喊【换防】吃刀、远程打断！”', 3000, 'pink');
+          VG.audio.hit(true);
+        }
+        if (m.t > (m.phase2 ? 0.44 : 0.55)) {
           m.state = 'swing';
           m.t = 0;
-          // 黑雾气浪
+          // 黑雾气浪（Boss 二阶段释放三向扇形黑雾）
           var ang2 = Math.atan2(dyp - 40, dxp);
-          C.projs.push({
-            x: m.x + m.facing * 16, y: m.y - 56, vx: Math.cos(ang2) * 150, vy: Math.sin(ang2) * 150,
-            dmg: 12, color: '#8a5ec4', type: 'dark', life: 1.4, homing: false, pierce: 0, bounce: 0, wide: 0, hitList: [], dead: false, t: 0
-          });
+          var spread = m.phase2 ? [-0.28, 0, 0.28] : [0];
+          for (var spI = 0; spI < spread.length; spI++) {
+            var aS = ang2 + spread[spI];
+            C.projs.push({
+              x: m.x + m.facing * 16, y: m.y - 56,
+              vx: Math.cos(aS) * (m.phase2 ? 175 : 150),
+              vy: Math.sin(aS) * (m.phase2 ? 175 : 150),
+              dmg: m.isBoss ? 16 : 12, color: m.phase2 ? '#ff4d88' : '#8a5ec4',
+              type: 'dark', life: 1.5, homing: false, pierce: 0, bounce: 0, wide: 0, hitList: [], dead: false, t: 0
+            });
+          }
           VG.audio.swing();
         }
       } else if (m.state === 'swing') {
@@ -725,6 +756,10 @@
     if (P.shield > 0 && P.hurt <= 0) { /* 护盾保持 */ }
 
     if (C.squadCd > 0) C.squadCd -= dt;
+    if (C.hitComboT > 0) {
+      C.hitComboT -= dt;
+      if (C.hitComboT <= 0) C.hitCombo = 0;
+    }
     // AI 军阵队友更新
     if (C.allies.length && C.victoryT < 0) {
       var bossTgt = nearestMonster(P);
@@ -923,6 +958,25 @@
     FX.drawWorld(ctx);
 
     drawHud(ctx);
+
+    // 右上角实时连击 COMBO 计数
+    if (C.hitCombo >= 2) {
+      ctx.save();
+      var scC = C.hitComboT > 2.6 ? 1.18 : 1.0;
+      ctx.translate(W - 76, 46);
+      ctx.scale(scC, scC);
+      ctx.textAlign = 'center';
+      ctx.font = 'italic bold 22px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(20, 10, 26, .88)';
+      ctx.strokeText(C.hitCombo + ' HIT!', 0, 0);
+      ctx.fillStyle = C.hitCombo >= 10 ? '#ffd97a' : '#9af0cf';
+      ctx.fillText(C.hitCombo + ' HIT!', 0, 0);
+      ctx.font = 'bold 9px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(255,235,200,.85)';
+      ctx.fillText('连击增伤 +' + Math.min(15, C.hitCombo) + '%', 0, 13);
+      ctx.restore();
+    }
 
     // 1.1 专属顶栏进度（Boss 巨型血条 / 安全林地剩余采集点）
     if (C.stageId === 'boss_armored' && C.monsters[0] && C.monsters[0].alive) {

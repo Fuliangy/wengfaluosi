@@ -11,7 +11,10 @@
     { id: 'first_gold', name: '千分之七 · 神兵出金' },
     { id: 'anvil_shatter', name: '火候差一点 · 碎武之痛' },
     { id: 'border_warn', name: '三国边界 · 暂不支持' },
-    { id: 'forum_post', name: '梦叶手绘 · 论坛留墨' }
+    { id: 'forum_post', name: '梦叶手绘 · 论坛留墨' },
+    { id: 'tea_treat', name: '雨前石茶 · 替客结账' },
+    { id: 'hawke_busted', name: '酒馆擒奸 · 霍克落荒' },
+    { id: 'leaf_mint', name: '三千摩拉 · 击穿倒爷' }
   ];
 
   var DEFAULT_STATE = function () {
@@ -50,7 +53,9 @@
         shatters: 0,
         bossClears: 0,
         gatherRuns: 0,
-        auctionEarned: 0
+        auctionEarned: 0,
+        mintedLeaves: 0,
+        teaVisits: 0
       }
     };
   };
@@ -413,6 +418,61 @@
       SYS.s.likedIds[postId] = !SYS.s.likedIds[postId];
       SYS.save();
       return !!SYS.s.likedIds[postId];
+    },
+
+    /* 层岩茶棚歇脚偶遇（回光合/疲劳 + 随机剧情事件） */
+    visitTeaStall: function () {
+      var evs = VG.v11Data.teaEvents;
+      var idx = SYS.s.stats.teaVisits % evs.length;
+      // 第 1 次必遇玄金长袍茶客，之后随机
+      var ev = SYS.s.stats.teaVisits === 0 ? evs[0] : evs[Math.floor(Math.random() * evs.length)];
+      SYS.s.stats.teaVisits++;
+      var d = ev.delta || {};
+      if (d.coins) SYS.s.coins = Math.max(0, SYS.s.coins + d.coins);
+      if (d.shards) SYS.s.mats.blacktide_shard = (SYS.s.mats.blacktide_shard || 0) + d.shards;
+      if (d.potions) SYS.s.items.red_potion = (SYS.s.items.red_potion || 0) + d.potions;
+      if (d.photo) SYS.s.photo = Math.min(100, SYS.s.photo + d.photo);
+      if (d.fatigue) SYS.s.fatigue = Math.min(100, SYS.s.fatigue + d.fatigue);
+      if (ev.badge && VG.save) VG.save.unlock(ev.badge);
+      SYS.save();
+      VG.audio && VG.audio.warmScale(2);
+      return ev;
+    },
+
+    /* 拍卖行擒奸事件：试探霍克被西风骑士当场撞破 */
+    bustHawke: function () {
+      var hasMithril = (SYS.s.mats.dawn_mithril || 0) > 0;
+      if (!hasMithril) {
+        return { ok: false, msg: '需持有至少 1 块粉色【黎明秘银】才能引霍克上钩！（去安全林地挖树根石缝吧）' };
+      }
+      SYS.s.mats.dawn_mithril -= 1;
+      SYS.s.coins += 2200;
+      SYS.s.stats.auctionEarned += 2200;
+      VG.save && VG.save.unlock('hawke_busted');
+      SYS.save();
+      VG.audio && VG.audio.fanfare();
+      return {
+        ok: true,
+        msg: '霍克刚想拿 320 币坑你的【黎明秘银】，西风第三小队推门喝退奸商，当场以 2,200 金币高价包圆！（解锁徽章）'
+      };
+    },
+
+    /* 3000 摩拉（金币模拟）拓印空白子叶，击穿黑市倒爷 */
+    mintNewLeaf: function () {
+      if (SYS.s.coins < 300) {
+        return { ok: false, msg: '拓印试炼需 300 金币触媒（象征契约 3,000 摩拉），去刷趟图再来吧！' };
+      }
+      SYS.s.coins -= 300;
+      SYS.s.stats.mintedLeaves = (SYS.s.stats.mintedLeaves || 0) + 1;
+      SYS.s.mats.blacktide_shard = (SYS.s.mats.blacktide_shard || 0) + 4;
+      SYS.s.items.honey_fatigue = (SYS.s.items.honey_fatigue || 0) + 1;
+      VG.save && VG.save.unlock('leaf_mint');
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      return {
+        ok: true,
+        msg: '纯绿子叶凭空凝成！黑市倒爷屯的货当场砸穿！街坊感激回赠：黑潮晶屑×4 + 蜜麦疲劳药×1！（已拓印 ' + SYS.s.stats.mintedLeaves + ' 枚）'
+      };
     }
   });
 })();
