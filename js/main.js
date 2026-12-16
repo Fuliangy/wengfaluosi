@@ -115,10 +115,14 @@
     var padL = document.getElementById('padLeft');
     var padR = document.getElementById('padRight');
     var topGap = 6;
+    var deckTop = topGap + sh + 6;
     shell.style.marginTop = topGap + 'px';
-    if (deck) { deck.style.top = (topGap + sh + 6) + 'px'; deck.style.bottom = '0px'; }
-    if (padL) { padL.style.top = 'auto'; padL.style.bottom = '18px'; }
-    if (padR) { padR.style.top = 'auto'; padR.style.bottom = '18px'; }
+    if (deck) { deck.style.top = deckTop + 'px'; deck.style.bottom = '0px'; }
+    // 竖屏掌机黄金拇指区：按键置于下屏中上部（不再贴底难按）
+    var deckH = Math.max(150, vh - 40 - deckTop);
+    var padTop = Math.round(deckTop + Math.max(18, (deckH - 122) * 0.30));
+    if (padL) { padL.style.top = (padTop + 6) + 'px'; padL.style.bottom = 'auto'; }
+    if (padR) { padR.style.top = padTop + 'px'; padR.style.bottom = 'auto'; }
 
     var dpr = Math.min(window.devicePixelRatio || 1, 2.5);
     canvas.width = Math.max(1, Math.round(sw * dpr));
@@ -179,7 +183,7 @@
         if (d !== 0) {
           var nowTap = performance.now();
           if (IN.lastTapDir === d && nowTap - IN.lastTapAt < 280) {
-            IN.dashReq = d; // DNF 经典双击左右触发前冲跑！
+            IN.dashReq = d; // 双击左右触发前冲疾跑
           }
           IN.lastTapDir = d;
           IN.lastTapAt = nowTap;

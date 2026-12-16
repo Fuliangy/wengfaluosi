@@ -543,17 +543,31 @@ html.orient-portrait .panel.in-deck {
 }
 .cls-note { flex: 0 0 auto; }
 
-/* 竖屏右侧 DNF 街机 5 键人体工学布局（上排 U/I/O，下排 K + 大号 J 普攻） */
-html.orient-portrait .pad-right {
+/* 仅在战斗/自由移动态显示手柄，剧情/选职/主城菜单下绝对隐藏不遮挡！ */
+html.orient-portrait body.mode-story .pad,
+html.orient-portrait body.mode-story .pad-left,
+html.orient-portrait body.mode-story .pad-right {
+  display: none !important;
+}
+html.orient-portrait body.mode-battle .pad-left {
+  display: flex !important;
+  left: 16px !important;
+}
+html.orient-portrait body.mode-battle .stick-base {
+  width: 104px;
+  height: 104px;
+}
+/* 竖屏右侧掌机 5 键人体工学布局（上排 U/I/O，下排 K + 大号 J 普攻） */
+html.orient-portrait body.mode-battle .pad-right {
   display: grid !important;
   grid-template-columns: repeat(3, 52px) !important;
   grid-template-rows: auto auto !important;
   gap: 8px !important;
-  right: 10px !important;
-  bottom: 14px !important;
+  right: 14px !important;
   align-items: center;
   justify-items: center;
 }
+html.orient-portrait .deck-hint { display: none !important; }
 html.orient-portrait .ck-s1 { grid-column: 1; grid-row: 1; }
 html.orient-portrait .ck-s2 { grid-column: 2; grid-row: 1; }
 html.orient-portrait .ck-ult { grid-column: 3; grid-row: 1; }

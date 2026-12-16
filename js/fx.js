@@ -102,7 +102,7 @@
     FX.pegasus = { x: x, y: y - 54, t: 0, dur: 1.5 };
   };
 
-  /* 极境奥义全屏高清立绘切入（DNF 觉醒演出） */
+  /* 极境奥义全屏高清立绘切入 */
   FX.ultCutin = null;
   FX.startUltCutin = function (cid, title, color) {
     FX.ultCutin = { cid: cid, title: title, color: color || '#ffd97a', t: 0, dur: 1.35 };
@@ -360,7 +360,7 @@
 
     if (FX.demo) FX.drawDemo(ctx, W, H, FX.demo);
 
-    // DNF 觉醒奥义高清立绘横幅切入
+    // 觉醒奥义高清立绘横幅切入
     if (FX.ultCutin) {
       var uc = FX.ultCutin;
       var up = uc.t / uc.dur;

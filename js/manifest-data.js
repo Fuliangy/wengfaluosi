@@ -1,6 +1,6 @@
 ﻿window.__VG_MANIFEST__ = {
   "game_title": "翁法罗斯战记",
-  "subtitle": "1.2.6 竖屏掌机 · 老DNF手感与专武奥义",
+  "subtitle": "1.2.7 逐火地下城 · 奥赫玛前线",
   "device_name": "千夜浮梦叶",
   "disclaimer": "本书同人免费福利小游戏，无任何真实充值入口。",
   "assets": {

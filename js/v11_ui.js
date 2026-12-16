@@ -229,7 +229,7 @@
     return wrap;
   }
 
-  /* ---------------- 1. DNF 风格世界地图（平安地区 × 危险地下城） ---------------- */
+  /* ---------------- 1. 逐火世界地图（平安地区 × 危险地下城） ---------------- */
   var stageTab = 'all';
   UI11.renderStages = function (panel) {
     var wrap = makeSubHeader(panel, '🗺 逐火世界地图 · 平安地区 × 危险地下城');

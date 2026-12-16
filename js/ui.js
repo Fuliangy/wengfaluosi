@@ -622,10 +622,8 @@
     document.body.classList.add('mode-battle');
     var oldBar = document.getElementById('squadBar');
     if (oldBar) oldBar.remove();
-    if (deckMid && !deckMid.querySelector('.deck-hint')) {
-      var dh = el('div', 'deck-hint', '◈ 手柄操作区 · 左摇杆移动 / 右侧按键攻击 ◈');
-      deckMid.appendChild(dh);
-    }
+    var oldHint = deckMid && deckMid.querySelector('.deck-hint');
+    if (oldHint) oldHint.remove();
     var stId = (VG.v11 && VG.v11.currentStage) || 'prologue';
     var shell = document.getElementById('screenShell');
     if (shell && stId !== 'prologue') {

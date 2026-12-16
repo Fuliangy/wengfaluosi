@@ -185,4 +185,6 @@
   };
 
   A.petal = function () { note({ f: 1046, dur: 0.08, type: 'sine', gain: 0.07 }); };
+  A.step = function (dash) { note({ f: dash ? 118 : 96, to: 48, dur: 0.036, type: 'triangle', gain: dash ? 0.11 : 0.065 }); };
+  A.land = function () { note({ f: 112, to: 40, dur: 0.07, type: 'triangle', gain: 0.16 }); };
 })();

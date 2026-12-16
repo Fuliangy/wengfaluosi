@@ -7,7 +7,7 @@
   var W = 640, H = 360;
 
   var BAND_TOP = 226, BAND_BOT = 322;   // 可行走区 y 62%~90%
-  var SPEED = 112;
+  var SPEED = 128;
 
   C.active = false;
   C.t = 0;
@@ -95,11 +95,13 @@
     C.tipT = 2.6;
     C.P = {
       x: 118, y: 300, z: 0, vz: 0,
+      vx: 0, vy: 0,
       hp: 120, maxHp: 120, shield: 0, rage: 0,
       facing: 1, cd1: 0, cd2: 0,
       atkCd: 0, combo: 0, comboT: 0, atkAnim: 0,
       hurt: 0, invul: 0, hop: 0, bob: 0,
-      stride: 0, stepDustT: 0, dashing: false, dashHold: 0, moving: false,
+      stride: 0, lastStrideHalf: 0, stepSquash: 0, landSquash: 0,
+      dashing: false, dashHold: 0, moving: false,
       speedBuff: 0, markTarget: null
     };
     C.spawnRoom(1);
@@ -426,12 +428,13 @@
       }
       return;
     }
-    // DNF 经典前冲斩（疾跑中按普攻 = 突进重斩 + 击飞！）
+    // 疾跑前冲斩（前冲中按普攻 = 突进重斩 + 击飞！）
     if (P.dashing && C.stageId !== 'forest_gather' && C.stageId !== 'okhema_town') {
       P.dashing = false;
       P.atkCd = 0.42;
       P.atkAnim = 0.34;
-      P.x = Math.max(52, Math.min(W - 46, P.x + P.facing * 32));
+      P.vx = P.facing * 240;
+      P.vy = 0;
       FX.burst(P.x - P.facing * 18, P.y - 2, 10, { color: 'rgba(215,205,185,.9)', speedMax: 55, lifeMax: 0.35 });
       FX.slash(P.x + P.facing * 26, P.y - 42, C.kit.color, true);
       FX.dmg(P.x, P.y - 88, '前冲斩！', '#ffe38a');
@@ -511,8 +514,9 @@
       P.comboT = 0.75;
       P.atkCd = P.combo === 2 ? 0.46 : 0.30;
       P.atkAnim = P.combo === 2 ? 0.36 : 0.24;
-      // DNF 挥镰前踏步 + 脚底踩实扬尘
-      P.x = Math.max(52, Math.min(W - 46, P.x + P.facing * (P.combo === 2 ? 9 : 5)));
+      // 挥镰前踏步 + 脚底踩实扬尘
+      P.vx = P.facing * (P.combo === 2 ? 145 : 85);
+      P.vy *= 0.2;
       FX.burst(P.x - P.facing * 6, P.y, 4, { color: 'rgba(200,190,175,.75)', speedMax: 26, lifeMax: 0.28 });
       var cdmg = P.combo === 2 ? 56 : 36;
       var hitC = false;
@@ -537,8 +541,9 @@
       P.comboT = 0.75;
       P.atkCd = P.combo === 2 ? 0.46 : 0.29;
       P.atkAnim = P.combo === 2 ? 0.36 : 0.24;
-      // DNF 鬼剑士三段斩前踏步踩实
-      P.x = Math.max(52, Math.min(W - 46, P.x + P.facing * (P.combo === 2 ? 10 : 5)));
+      // 重剑三段斩前踏步踩实
+      P.vx = P.facing * (P.combo === 2 ? 155 : 88);
+      P.vy *= 0.2;
       FX.burst(P.x - P.facing * 6, P.y, 4, { color: 'rgba(210,198,178,.75)', speedMax: 26, lifeMax: 0.28 });
       var dmg = P.combo === 2 ? 52 : 34;
       var reach = 52;
@@ -817,7 +822,7 @@
     m.flash = 0.16;
     m.shake = 0.24;
     if (!m.armor) m.stun = Math.max(m.stun || 0, o.heavy ? 0.32 : 0.16);
-    // DNF 浮空击飞（无霸体时重击/技能挑飞，可浮空追击连招！）
+    // 浮空击飞（无霸体时重击/技能挑飞，可浮空追击连招！）
     if (!m.isBoss && m.armor <= 0) {
       var launchV = o.launch || (o.heavy ? 145 : (m.z > 4 ? 75 : 0));
       if (launchV > 0) m.vz = Math.max(m.vz || 0, launchV);
@@ -937,69 +942,96 @@
 
     if (canAct) {
       var len = Math.sqrt(ax * ax + ay * ay);
-      // DNF 双击左右或摇杆推满持续 0.26s 触发前冲疾跑
+      // 双击左右或摇杆推满持续 0.24s 触发前冲疾跑
       if (VG.input.dashReq) {
         P.dashing = true;
         P.facing = VG.input.dashReq > 0 ? 1 : -1;
+        P.vx = P.facing * 195;
         VG.input.dashReq = 0;
-        FX.burst(P.x - P.facing * 10, P.y, 6, { color: 'rgba(220,210,190,.85)', speedMax: 42, lifeMax: 0.32 });
+        FX.burst(P.x - P.facing * 10, P.y, 7, { color: 'rgba(220,210,190,.88)', speedMax: 46, lifeMax: 0.34 });
+        VG.audio.step && VG.audio.step(true);
       }
-      if (len > 0.08) {
+      var accel = 1450;
+      var brake = 1650;
+      if (len > 0.08 && P.atkAnim <= 0) {
         var nx = ax / Math.max(1, len), ny = ay / Math.max(1, len);
         if (Math.abs(ax) > 0.85) {
           P.dashHold = (P.dashHold || 0) + dt;
-          if (P.dashHold > 0.26 && !P.dashing && P.atkAnim <= 0) {
+          if (P.dashHold > 0.24 && !P.dashing) {
             P.dashing = true;
-            FX.burst(P.x - P.facing * 10, P.y, 5, { color: 'rgba(220,210,190,.8)', speedMax: 38, lifeMax: 0.3 });
+            FX.burst(P.x - P.facing * 10, P.y, 6, { color: 'rgba(220,210,190,.82)', speedMax: 40, lifeMax: 0.3 });
           }
         } else {
           P.dashHold = 0;
         }
-        // DNF 定步手感：攻击挥砍时脚下踩实（仅允许极微调，绝不滑步飘移！）
-        var atkRoot = P.atkAnim > 0 ? 0.14 : 1;
-        if (P.atkAnim > 0) P.dashing = false;
-        var sp = SPEED * (P.dashing ? 1.48 : 1) * (P.speedBuff > 0 ? 1.25 : 1) * atkRoot;
-        P.x += nx * sp * dt;
-        P.y += ny * sp * 0.72 * dt;
-        if (Math.abs(ax) > 0.15 && P.atkAnim <= 0) P.facing = ax > 0 ? 1 : -1;
-        P.moving = P.atkAnim <= 0;
-        P.stride = (P.stride || 0) + dt * (P.dashing ? 16 : 11);
-        // 脚步落地尘烟反馈（老 DNF 踏地实感！）
-        P.stepDustT = (P.stepDustT || 0) - dt;
-        if (P.moving && P.z <= 0 && P.stepDustT <= 0) {
-          P.stepDustT = P.dashing ? 0.12 : 0.26;
-          FX.spawn({
-            x: P.x - P.facing * 6 + (Math.random() - 0.5) * 6,
-            y: P.y - 1,
-            vx: -P.facing * (P.dashing ? 28 : 12),
-            vy: -10 - Math.random() * 10,
-            g: 25, life: 0.26, size: P.dashing ? 2.4 : 1.7,
-            color: 'rgba(215,205,185,.72)'
-          });
+        var topSp = SPEED * (P.dashing ? 1.54 : 1) * (P.speedBuff > 0 ? 1.24 : 1);
+        var tx = nx * topSp, ty = ny * topSp * 0.72;
+        var dvx = tx - P.vx, dvy = ty - P.vy;
+        var dvLen = Math.hypot(dvx, dvy);
+        var stepV = accel * dt;
+        if (dvLen <= stepV) { P.vx = tx; P.vy = ty; }
+        else { P.vx += (dvx / dvLen) * stepV; P.vy += (dvy / dvLen) * stepV; }
+        if (Math.abs(ax) > 0.15) {
+          var newF = ax > 0 ? 1 : -1;
+          if (newF !== P.facing && P.dashing && P.z <= 0) {
+            // 急转身踏地刹车尘
+            FX.burst(P.x + P.facing * 6, P.y, 5, { color: 'rgba(215,205,185,.82)', speedMax: 30, lifeMax: 0.26 });
+          }
+          P.facing = newF;
+        }
+        P.moving = true;
+        P.stride = (P.stride || 0) + dt * (P.dashing ? 15.5 : 10.5);
+        // 每次脚步着地（半周期过零）触发实感压缩、扬尘与低沉脚步音！
+        var curHalf = Math.floor(P.stride / Math.PI);
+        if (curHalf !== P.lastStrideHalf && P.z <= 0) {
+          P.lastStrideHalf = curHalf;
+          P.stepSquash = P.dashing ? 0.095 : 0.065;
+          if (VG.audio.step) VG.audio.step(P.dashing);
+          for (var dk = 0; dk < (P.dashing ? 3 : 2); dk++) {
+            FX.spawn({
+              x: P.x - P.facing * 5 + (Math.random() - 0.5) * 8,
+              y: P.y,
+              vx: -P.facing * (P.dashing ? 32 : 14) + (Math.random() - 0.5) * 14,
+              vy: -12 - Math.random() * 14,
+              g: 38, life: 0.28, size: P.dashing ? 2.5 : 1.9,
+              color: 'rgba(215,204,182,.78)'
+            });
+          }
         }
       } else {
-        if (P.dashing) {
-          FX.burst(P.x + P.facing * 8, P.y, 4, { color: 'rgba(215,205,185,.75)', speedMax: 24, lifeMax: 0.24 });
+        if (P.dashing && P.atkAnim <= 0 && P.z <= 0) {
+          FX.burst(P.x + P.facing * 8, P.y, 5, { color: 'rgba(215,205,185,.8)', speedMax: 28, lifeMax: 0.25 });
         }
         P.moving = false;
         P.dashing = false;
         P.dashHold = 0;
-        P.stride = 0;
+        // 强力地面摩擦急停（攻击前踏惯性迅速刹稳，绝不滑冰！）
+        var curV = Math.hypot(P.vx || 0, P.vy || 0);
+        var brk = brake * dt;
+        if (curV <= brk) { P.vx = 0; P.vy = 0; }
+        else { P.vx *= (curV - brk) / curV; P.vy *= (curV - brk) / curV; }
         P.bob += dt * 2.2;
       }
+      P.x += (P.vx || 0) * dt;
+      P.y += (P.vy || 0) * dt;
       P.x = Math.max(52, Math.min(W - 46, P.x));
       P.y = Math.max(BAND_TOP, Math.min(BAND_BOT, P.y));
     }
 
-    // 跳跃 z 轴
+    // 跳跃 z 轴（着地触发下蹲压缩 + 落地音效 + 双侧扬尘）
     if (P.hop > 0) {
-      P.vz -= 520 * dt;
+      P.vz -= 540 * dt;
       P.z += P.vz * dt * 0.1;
       if (P.z <= 0) {
         P.z = 0; P.vz = 0; P.hop = 0;
-        FX.burst(P.x, P.y, 5, { color: 'rgba(220,235,225,.7)', speedMax: 30, lifeMax: 0.3 });
+        P.landSquash = 0.13;
+        if (VG.audio.land) VG.audio.land();
+        FX.burst(P.x - 8, P.y, 5, { color: 'rgba(220,215,198,.85)', speedMax: 42, lifeMax: 0.34 });
+        FX.burst(P.x + 8, P.y, 5, { color: 'rgba(220,215,198,.85)', speedMax: 42, lifeMax: 0.34 });
       }
     }
+    if (P.stepSquash > 0) P.stepSquash = Math.max(0, P.stepSquash - dt);
+    if (P.landSquash > 0) P.landSquash = Math.max(0, P.landSquash - dt);
     if (P.invul > 0) P.invul -= dt;
     if (P.hurt > 0) P.hurt -= dt;
     if (P.atkAnim > 0) P.atkAnim -= dt;
@@ -1058,7 +1090,7 @@
       if (C.gate.t >= C.gate.dur) C.gate = null;
     }
 
-    // 怪物 AI + 浮空重力 + DNF 伤害缓降白血条
+    // 怪物 AI + 浮空重力 + 伤害缓降白血条
     for (var i = 0; i < C.monsters.length; i++) {
       var m = C.monsters[i];
       if (m.flash > 0) m.flash -= dt;
@@ -1634,23 +1666,48 @@
 
   function drawPlayer(ctx, P) {
     var spr = VG.save.gender === 'female' ? VG.assets.sprite.travelerFemale : VG.assets.sprite.travelerMale;
-    // 紧贴脚底的扎实阴影（跳跃时缩小，增强落地实感）
-    var shW = Math.max(9, 17 - P.z * 0.14);
+    // 紧贴脚底的扎实阴影（跳跃时缩小，增强接地实感）
+    var shW = Math.max(9, 18 - P.z * 0.14);
     ctx.save();
-    ctx.globalAlpha = Math.max(0.24, 0.56 - P.z * 0.008);
-    ctx.fillStyle = '#03060a';
+    ctx.globalAlpha = Math.max(0.24, 0.62 - P.z * 0.008);
+    ctx.fillStyle = '#020508';
     ctx.beginPath();
-    ctx.ellipse(P.x, P.y + 1, shW, shW * 0.34, 0, 0, Math.PI * 2);
+    ctx.ellipse(P.x, P.y + 1, shW, shW * 0.36, 0, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+
+    if (!spr) return;
     ctx.save();
     if (P.invul > 0 && Math.floor(C.t * 20) % 2 === 0) ctx.globalAlpha = 0.6;
-    // DNF 踏步节拍（脚踩实后微弹起，绝非上下飘荡）+ 前冲前倾姿态
-    var stepLift = P.moving ? -Math.abs(Math.sin(P.stride || 0)) * (P.dashing ? 3.8 : 2.2) : Math.sin(P.bob) * 0.7;
-    var lean = P.dashing ? (0.13 * P.facing) : (P.moving ? 0.05 * P.facing : 0);
-    ctx.translate(P.x, P.y - P.z * 0.35 + stepLift);
-    if (lean) ctx.rotate(lean);
-    VG.assets.drawAnchor(ctx, spr, 0, 0, P.facing < 0);
+
+    // 落地与每步踩实的形变压缩（告别僵硬纸片平移！）
+    var sq = (P.landSquash > 0 ? (P.landSquash / 0.13) * 0.14 : 0) + (P.stepSquash > 0 ? (P.stepSquash / 0.095) * 0.06 : 0);
+    var sx = 1 + sq * 0.9, sy = 1 - sq;
+    if (P.z > 4) { sx = 0.95; sy = 1.05; }
+    var lean = P.atkAnim > 0 ? (0.11 * P.facing) : P.dashing ? (0.14 * P.facing) : P.moving ? (0.05 * P.facing) : 0;
+    var stepLift = (P.moving && P.z <= 0) ? -Math.abs(Math.sin(P.stride || 0)) * (P.dashing ? 3.2 : 1.8) : 0;
+
+    var cw = spr.w, ch = spr.h;
+    var legY = Math.round(ch * 0.72), legH = ch - legY, halfW = Math.round(cw * 0.5);
+
+    ctx.translate(P.x, P.y - P.z * 0.35);
+    ctx.scale((P.facing < 0 ? -1 : 1) * sx, sy);
+
+    // 1. 先绘制交替迈步的双腿（下半身 28% 分片摆动，真正迈开步子！）
+    var swing = (P.moving && P.z <= 0) ? Math.sin(P.stride || 0) : (P.z > 4 ? 0.55 : 0);
+    var ampX = P.dashing ? 6.5 : 4.2;
+    var ampY = P.dashing ? 4.2 : 2.6;
+    var lDx = swing * ampX, lDy = (P.moving && P.z <= 0) ? -Math.max(0, Math.cos(P.stride || 0)) * ampY : 0;
+    var rDx = -swing * ampX, rDy = (P.moving && P.z <= 0) ? -Math.max(0, -Math.cos(P.stride || 0)) * ampY : 0;
+    ctx.drawImage(spr.canvas, 0, legY, halfW, legH, -cw / 2 + lDx, -legH + lDy, halfW, legH);
+    ctx.drawImage(spr.canvas, halfW, legY, cw - halfW, legH, -cw / 2 + halfW + rDx, -legH + rDy, cw - halfW, legH);
+
+    // 2. 再绘制上半身躯干与斗篷（带前倾冲刺与落地压缩）
+    ctx.save();
+    ctx.translate(0, -legH + stepLift);
+    if (lean) ctx.rotate(lean * (P.facing < 0 ? -1 : 1));
+    ctx.drawImage(spr.canvas, 0, 0, cw, legY + 2, -cw / 2, -legY, cw, legY + 2);
+    ctx.restore();
     ctx.restore();
 
     // 护盾
@@ -1843,7 +1900,7 @@
       ctx.restore();
     }
 
-    // 小血条（带 DNF 伤害延迟白条）
+    // 小血条（带伤害延迟白条）
     if (m.alive && !m.isBoss) {
       var bw = m.isElite ? 56 : 46, bh = 3.8;
       var bx = m.x - bw / 2, by = m.y - 122 - airZ;
