@@ -78,73 +78,108 @@
     C.telegraph = [];
     C.nodes = [];
     C.allies = [];
+    C.loots = [];
+    C.abyssPillar = null;
+    C.roomGate = false;
     C.squadCd = 0;
     C.stageId = (VG.v11 && VG.v11.currentStage) || 'prologue';
+    C.stageCfg = (VG.v11 && VG.v11.getStage(C.stageId)) || null;
+    C.room = 1;
+    C.totalRooms = (C.stageCfg && C.stageCfg.rooms) || 1;
     C.stageReward = { coins: 0, shards: 0, potions: 0, mithril: 0 };
     C.drop = null;
     C.tipT = 2.6;
     C.P = {
       x: 118, y: 300, z: 0, vz: 0,
-      hp: 120, maxHp: 120, shield: 0,
+      hp: 120, maxHp: 120, shield: 0, rage: 25,
       facing: 1, cd1: 0, cd2: 0,
       atkCd: 0, combo: 0, comboT: 0, atkAnim: 0,
       hurt: 0, invul: 0, hop: 0, bob: 0,
       speedBuff: 0, markTarget: null
     };
+    C.spawnRoom(1);
+  };
+
+  function makeMob(id, x, y, hp, opt) {
+    opt = opt || {};
+    return {
+      id: id, isBoss: !!opt.isBoss, isElite: !!opt.isElite, name: opt.name || '',
+      x: x, y: y, z: 0, vz: 0,
+      hp: hp, maxHp: hp, hpTrail: hp,
+      state: 'idle', t: 0, atkIn: (opt.atkIn != null ? opt.atkIn : 1.4 + id * 0.45),
+      facing: -1, flash: 0, shake: 0,
+      hitSlow: 0, mark: 0, dying: 0, phase2: false,
+      wander: Math.random() * 6.28, alive: true
+    };
+  }
+
+  C.spawnRoom = function (roomNum) {
+    C.room = roomNum;
+    C.roomGate = false;
+    C.kills = 0;
     C.monsters = [];
+    C.projs = [];
+    C.nodes = [];
+    C.allies = [];
+    C.abyssPillar = null;
+    C.P.x = 104;
+    C.P.y = 286;
+
     if (C.stageId === 'forest_gather') {
-      // 安娜同款安全林地：4 处止血草 + 3 处泛银光树根石缝 + 2 只游荡弱怪
       var spots = [
-        { x: 220, y: 248, kind: 'herb', hp: 2, label: '止血草丛' },
-        { x: 350, y: 306, kind: 'herb', hp: 2, label: '止血草丛' },
-        { x: 470, y: 244, kind: 'herb', hp: 2, label: '止血草丛' },
-        { x: 560, y: 308, kind: 'herb', hp: 2, label: '止血草丛' },
-        { x: 290, y: 238, kind: 'ore', hp: 3, label: '泛银光树根' },
-        { x: 430, y: 286, kind: 'ore', hp: 3, label: '泛银光树根' },
-        { x: 540, y: 254, kind: 'ore', hp: 3, label: '枯树洞石缝' }
+        { x: 215, y: 248, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 345, y: 308, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 465, y: 244, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 558, y: 308, kind: 'herb', hp: 2, label: '止血草丛' },
+        { x: 286, y: 238, kind: 'ore', hp: 3, label: '泛银光树根' },
+        { x: 425, y: 286, kind: 'ore', hp: 3, label: '泛银光树根' },
+        { x: 538, y: 254, kind: 'ore', hp: 3, label: '枯树洞石缝' }
       ];
       for (var ni = 0; ni < spots.length; ni++) {
         C.nodes.push(Object.assign({ id: ni, maxHp: spots[ni].hp, alive: true, flash: 0 }, spots[ni]));
       }
       C.targetKills = 0;
       C.totalHp = 100;
+    } else if (C.stageId === 'dungeon_abyss') {
+      // DNF 深渊恶魔柱：先轰碎中央深渊柱，再涌出精英与深渊重甲头目！
+      C.abyssPillar = { x: 430, y: 276, hp: 260, maxHp: 260, flash: 0, alive: true };
+      C.targetKills = 3;
+      C.totalHp = 260;
     } else if (C.stageId === 'boss_armored') {
-      // 黑潮重甲头目 + 3 名 AI 军阵队友
-      C.monsters.push({
-        id: 0, isBoss: true, name: '裂甲黑潮重甲头目',
-        x: 470, y: 278, hp: 1650, maxHp: 1650,
-        state: 'idle', t: 0, atkIn: 1.5,
-        facing: -1, flash: 0, shake: 0,
-        hitSlow: 0, mark: 0, dying: 0,
-        wander: 0, alive: true
-      });
       var allyDefs = [
-        { name: '陈三(剑士)', role: 'tank', x: 210, y: 258, color: '#F5C451', cd: 0.7 },
-        { name: '新兵(医师)', role: 'heal', x: 145, y: 292, color: '#F48FB1', cd: 2.2 },
-        { name: '新兵(术士)', role: 'dps', x: 165, y: 244, color: '#4DD0E1', cd: 1.1 }
+        { name: '陈三(剑士)', role: 'tank', x: 196, y: 258, color: '#F5C451', cd: 0.7 },
+        { name: '新兵(医师)', role: 'heal', x: 138, y: 294, color: '#F48FB1', cd: 2.2 },
+        { name: '新兵(术士)', role: 'dps', x: 162, y: 242, color: '#4DD0E1', cd: 1.1 }
       ];
       for (var ai = 0; ai < allyDefs.length; ai++) C.allies.push(Object.assign({ bob: ai }, allyDefs[ai]));
-      C.targetKills = 1;
-      C.totalHp = 1650;
-    } else {
-      var spawns = C.stageId === 'frontline'
-        ? [{ x: 350, y: 236 }, { x: 440, y: 266 }, { x: 525, y: 244 }, { x: 400, y: 318 }, { x: 545, y: 312 }]
-        : [{ x: 392, y: 236 }, { x: 536, y: 272 }, { x: 448, y: 330 }];
-      for (var i = 0; i < spawns.length; i++) {
-        C.monsters.push({
-          id: i,
-          x: spawns[i].x, y: spawns[i].y,
-          hp: C.stageId === 'frontline' ? 250 : 210,
-          maxHp: C.stageId === 'frontline' ? 250 : 210,
-          state: 'idle', t: 0, atkIn: 1.6 + i * 0.6,
-          facing: -1, flash: 0, shake: 0,
-          hitSlow: 0, mark: 0, dying: 0,
-          wander: Math.random() * 6.28,
-          alive: true
-        });
+      if (roomNum === 1) {
+        C.monsters.push(makeMob(0, 380, 246, 260), makeMob(1, 465, 286, 280, { isElite: true }), makeMob(2, 535, 250, 260));
+        C.targetKills = 3;
+      } else {
+        C.monsters.push(makeMob(0, 470, 278, 1750, { isBoss: true, name: '裂甲黑潮重甲头目', atkIn: 1.4 }));
+        C.targetKills = 1;
+        VG.ui.toast('已踏入深渊祭坛！裂甲黑潮重甲头目现身！', 2400, 'pink');
       }
-      C.targetKills = spawns.length;
-      C.totalHp = spawns.length * (C.stageId === 'frontline' ? 250 : 210);
+    } else if (C.stageId === 'frontline') {
+      if (roomNum === 1) {
+        C.monsters.push(makeMob(0, 370, 244, 240), makeMob(1, 460, 290, 240), makeMob(2, 530, 252, 240));
+      } else if (roomNum === 2) {
+        C.monsters.push(makeMob(0, 360, 240, 260), makeMob(1, 450, 266, 300, { isElite: true }), makeMob(2, 535, 310, 260), makeMob(3, 420, 318, 260));
+      } else {
+        C.monsters.push(makeMob(0, 480, 274, 680, { isBoss: true, name: '前线黑潮百夫长', atkIn: 1.2 }), makeMob(1, 385, 244, 260), makeMob(2, 395, 314, 260));
+      }
+      C.targetKills = C.monsters.length;
+    } else if (C.stageId === 'dungeon_forest') {
+      if (roomNum === 1) {
+        C.monsters.push(makeMob(0, 385, 246, 210), makeMob(1, 475, 294, 210), makeMob(2, 540, 256, 210));
+      } else {
+        C.monsters.push(makeMob(0, 465, 274, 420, { isElite: true, name: '密林黑潮巡逻长' }), makeMob(1, 385, 246, 220), makeMob(2, 410, 316, 220));
+      }
+      C.targetKills = C.monsters.length;
+    } else {
+      // 序章 1.0 经典 3 怪
+      C.monsters.push(makeMob(0, 392, 236, 210), makeMob(1, 536, 272, 210), makeMob(2, 448, 330, 210));
+      C.targetKills = 3;
     }
   };
 
@@ -214,7 +249,73 @@
     else if (name === 'jump') C.hop();
     else if (name === 's1') C.skill1();
     else if (name === 's2') C.skill2();
+    else if (name === 'ult') C.ultimate();
   };
+
+  /* 极境奥义（满怒气按 O 释放，高清立绘横幅切入 + 全屏必杀技） */
+  C.ultimate = function () {
+    var P = C.P;
+    if (!P || (P.rage || 0) < 100) {
+      VG.ui.toast('怒气未满（当前 ' + Math.floor(P.rage || 0) + '%），多打连击攒满 100% 按 O 释放极境奥义！', 1600);
+      VG.audio.cooldown();
+      return;
+    }
+    P.rage = 0;
+    P.invul = 2.2;
+    var cid = C.cls.id;
+    var ultTitles = {
+      phainon: '金色黎明 · 负世断潮',
+      hyacine: '彩虹天幕 · 晨昏大愈',
+      anaxa: '全境解析 · 魔导星轨阵',
+      tribbie: '百界齐开 · 漫天星火',
+      castorice: '骸骨巨龙 · 死境收割'
+    };
+    FX.startUltCutin(cid, ultTitles[cid] || '逐火觉醒', C.kit.color);
+    FX.startDemo(cid, 1.8);
+    VG.audio.fanfare();
+    VG.save && VG.save.unlock('ult_awaken');
+
+    if (cid === 'hyacine') {
+      P.hp = P.maxHp;
+      P.shield = 60;
+      FX.spawnPegasus(P.x, P.y);
+      FX.dmg(P.x, P.y - 96, '全队满血 · 虹光护盾!', '#8ef2c4');
+    }
+    // 命中深渊柱或全屏怪物并浮空击飞
+    if (C.abyssPillar && C.abyssPillar.alive) damageAbyssPillar(140);
+    for (var i = 0; i < C.monsters.length; i++) {
+      var m = C.monsters[i];
+      if (m.alive) {
+        hitMonster(m, cid === 'hyacine' ? 140 : 210, { heavy: true, launch: 195, knock: 20, forceCrit: true });
+      }
+    }
+  };
+
+  function damageAbyssPillar(dmg) {
+    var ap = C.abyssPillar;
+    if (!ap || !ap.alive) return;
+    ap.hp -= dmg;
+    ap.flash = 0.16;
+    C.P.rage = Math.min(100, (C.P.rage || 0) + 12);
+    FX.slash(ap.x, ap.y - 54, '#e0b0ff', true);
+    FX.dmg(ap.x + (Math.random() - 0.5) * 18, ap.y - 108, dmg, '#f3d0ff');
+    FX.shakeScreen(4.5, 0.16);
+    VG.audio.hit(true);
+    if (ap.hp <= 0) {
+      ap.alive = false;
+      FX.flashScreen('rgba(205,130,255,.72)', 0.35);
+      FX.shakeScreen(8, 0.45);
+      FX.startPillar(ap.x, ap.y, 1.4);
+      VG.audio.fanfare();
+      VG.ui.toast('轰！！深渊恶魔柱碎裂！狂暴深渊守护者与重甲头目涌出！', 2800, 'pink');
+      C.monsters.push(
+        makeMob(0, 355, 246, 360, { isElite: true, name: '深渊裂隙守卫', atkIn: 1.3 }),
+        makeMob(1, 520, 308, 360, { isElite: true, name: '深渊裂隙守卫', atkIn: 1.6 }),
+        makeMob(2, 465, 274, 1080, { isBoss: true, name: '深渊裂甲重甲首领', atkIn: 1.5 })
+      );
+      C.targetKills = 3;
+    }
+  }
 
   C.attack = function () {
     var P = C.P;
@@ -268,6 +369,15 @@
           }
           return;
         }
+      }
+    }
+    // 深渊恶魔柱优先受击检测
+    if (C.abyssPillar && C.abyssPillar.alive) {
+      if (Math.hypot(C.abyssPillar.x - P.x, C.abyssPillar.y - P.y) < 120) {
+        P.atkCd = 0.36;
+        P.atkAnim = 0.28;
+        damageAbyssPillar(48);
+        return;
       }
     }
     var cid = C.cls.id;
@@ -347,6 +457,7 @@
   C.skill1 = function () {
     var P = C.P;
     if (P.cd1 > 0) { VG.audio.cooldown(); return; }
+    if (C.abyssPillar && C.abyssPillar.alive) damageAbyssPillar(78);
     var cid = C.cls.id;
     P.cd1 = C.kit.cd1;
     P.facing = faceTargetX();
@@ -409,6 +520,7 @@
   C.skill2 = function () {
     var P = C.P;
     if (P.cd2 > 0) { VG.audio.cooldown(); return; }
+    if (C.abyssPillar && C.abyssPillar.alive) damageAbyssPillar(96);
     var cid = C.cls.id;
     P.cd2 = C.kit.cd2;
     P.facing = faceTargetX();
@@ -465,34 +577,70 @@
     });
   };
 
+  function spawnLoot(x, y, kind, label, color) {
+    C.loots.push({
+      x: x, y: y, z: 12,
+      vx: (Math.random() - 0.5) * 90, vy: (Math.random() - 0.5) * 35,
+      vz: 130 + Math.random() * 60,
+      kind: kind, label: label, color: color, life: 12, t: 0
+    });
+  }
+
   function hitMonster(m, dmg, o) {
     o = o || {};
     if (!m.alive) return;
     C.hitCombo = (C.hitCombo || 0) + 1;
     C.hitComboT = 2.8;
-    var mul = (VG.v11 && C.stageId !== 'prologue') ? VG.v11.getCombatBonus().dmgMul : 1;
-    mul += Math.min(0.15, C.hitCombo * 0.01);
+    C.P.rage = Math.min(100, (C.P.rage || 0) + (o.heavy ? 11 : 6));
+    var bonus = (VG.v11 && C.stageId !== 'prologue') ? VG.v11.getCombatBonus() : { dmgMul: 1, critRate: 0.16 };
+    var mul = bonus.dmgMul + Math.min(0.15, C.hitCombo * 0.01);
     if (m.mark > 0) mul += 0.5;
+    if (m.z > 6) mul += 0.15; // 浮空追击增伤！
+
+    // 破招 COUNTER!（击中攻击前摇，1.35× 伤害并打断蓄力）
+    var isCounter = false;
+    if (m.state === 'wind') {
+      isCounter = true;
+      mul *= 1.35;
+      m.state = 'idle';
+      m.atkIn = m.isBoss ? 1.5 : 2.0;
+      VG.save && VG.save.unlock('counter_master');
+      FX.dmg(m.x, m.y - 134 - (m.z || 0), '破招 COUNTER!', '#7df0ff');
+    }
+
+    // 暴击 CRIT!
+    var isCrit = !!o.forceCrit || Math.random() < (bonus.critRate || 0.16);
+    if (isCrit) mul *= 1.6;
+
     dmg = Math.round(dmg * mul);
     // 五大专武局内专属光效
     var eqId = VG.v11 ? VG.v11.getEquipped().id : '';
-    if (eqId === 'w_phainon' && o.heavy) {
-      FX.burst(m.x, m.y - 52, 14, { color: '#ffe38a', speedMax: 95, lifeMax: 0.55 });
+    if (eqId === 'w_phainon' && (o.heavy || isCrit)) {
+      FX.burst(m.x, m.y - 52, 16, { color: '#ffe38a', speedMax: 100, lifeMax: 0.55 });
     } else if (eqId === 'w_anaxa' && m.mark > 0) {
-      FX.burst(m.x, m.y - 54, 10, { color: '#66e8ff', speedMax: 80, lifeMax: 0.45 });
+      FX.burst(m.x, m.y - 54, 12, { color: '#66e8ff', speedMax: 85, lifeMax: 0.45 });
     } else if (eqId === 'w_tribbie' && C.hitCombo % 3 === 0) {
-      FX.burst(m.x, m.y - 50, 10, { color: '#ff9d66', speedMax: 85, lifeMax: 0.45 });
-    } else if (eqId === 'w_castorice' && o.heavy) {
-      FX.burst(m.x, m.y - 54, 16, { color: '#c49bff', speedMax: 105, lifeMax: 0.6 });
+      FX.burst(m.x, m.y - 50, 12, { color: '#ff9d66', speedMax: 90, lifeMax: 0.45 });
+    } else if (eqId === 'w_castorice' && (o.heavy || isCrit)) {
+      FX.burst(m.x, m.y - 54, 18, { color: '#c49bff', speedMax: 110, lifeMax: 0.6 });
     }
+
     m.hp -= dmg;
     m.flash = 0.16;
-    m.shake = 0.22;
-    C.hitstop = o.heavy ? 0.07 : 0.06;
-    FX.shakeScreen(o.heavy ? 3.2 : 2.0, 0.12);
-    FX.dmg(m.x + (Math.random() - 0.5) * 16, m.y - 108, dmg, o.heavy ? '#fff0b8' : '#ffe9a8');
-    FX.burst(m.x, m.y - 62, o.heavy ? 16 : 9, { color: 'rgba(200,140,235,.95)', speedMax: o.heavy ? 90 : 60, lifeMax: 0.55, g: 40 });
-    if (o.knock) m.x += (m.x > C.P.x ? 1 : -1) * o.knock;
+    m.shake = 0.24;
+    // DNF 浮空击飞（非 Boss 重击 / 技能挑飞，可浮空追击连招！）
+    if (!m.isBoss) {
+      var launchV = o.launch || (o.heavy ? 145 : (m.z > 4 ? 75 : 0));
+      if (launchV > 0) m.vz = Math.max(m.vz || 0, launchV);
+    }
+    C.hitstop = (isCrit || isCounter) ? 0.085 : (o.heavy ? 0.07 : 0.048);
+    FX.shakeScreen((isCrit || isCounter) ? 4.8 : (o.heavy ? 3.2 : 1.8), 0.14);
+    FX.slash(m.x, m.y - 52 - (m.z || 0), isCounter ? '#7df0ff' : isCrit ? '#ff7a7a' : C.kit.color, isCrit || isCounter || o.heavy);
+    var txt = isCrit ? ('CRIT ' + dmg + '!') : (m.z > 8 ? ('浮空 ' + dmg) : String(dmg));
+    var col = isCrit ? '#ff8e72' : isCounter ? '#7df0ff' : (o.heavy ? '#fff0b8' : '#ffe9a8');
+    FX.dmg(m.x + (Math.random() - 0.5) * 18, m.y - 108 - (m.z || 0), txt, col);
+    FX.burst(m.x, m.y - 60 - (m.z || 0), (isCrit || o.heavy) ? 18 : 9, { color: isCrit ? '#ffd97a' : 'rgba(200,140,235,.95)', speedMax: isCrit ? 110 : 68, lifeMax: 0.55, g: 45 });
+    if (o.knock) m.x = Math.max(70, Math.min(W - 44, m.x + (m.x > C.P.x ? 1 : -1) * (m.isBoss ? o.knock * 0.35 : o.knock)));
     if (m.hp <= 0) killMonster(m);
   }
 
@@ -503,32 +651,64 @@
     for (var i = 0; i < 30; i++) {
       FX.spawn({ x: m.x + (Math.random() - 0.5) * 40, y: m.y - Math.random() * 90, vx: (Math.random() - 0.5) * 90, vy: -Math.random() * 70, g: 60, life: 0.5 + Math.random() * 0.7, size: 2.5, color: i % 3 ? '#8a5ec4' : '#3d2456' });
     }
-    FX.shakeScreen(4, 0.26);
+    // 地面弹跳掉落物演出
+    if (C.stageId !== 'prologue') {
+      spawnLoot(m.x, m.y, 'coin', '金币', '#ffd97a');
+      spawnLoot(m.x, m.y, 'shard', '晶屑', '#c89bff');
+      if (m.isBoss || m.isElite) spawnLoot(m.x, m.y, 'pink', '闪光', '#ffaad4');
+    }
+    FX.shakeScreen(4.5, 0.28);
     VG.audio.hit(true);
     if (C.kills >= (C.targetKills || 3)) {
+      // 多房间地下城：未到最后房间时点亮右侧「GO ➔ 下一房间」传送光门！
+      if (C.room < C.totalRooms) {
+        C.roomGate = true;
+        VG.audio.warmScale(3);
+        VG.ui.toast('房间 ' + C.room + '/' + C.totalRooms + ' 已肃清！向右走进【GO ➔ 光门】进入下一房间！', 2800, 'jade');
+        return;
+      }
       C.victoryT = 0;
       FX.startPillar(m.x, m.y - 40, 2.2);
       VG.audio.fanfare();
       C.drop = { x: m.x, y: m.y, t: 0 };
       FX.flashScreen('rgba(255,190,225,.75)', 0.3);
-      if (C.stageId === 'frontline' && VG.v11) {
-        var cGain = 420 + Math.floor(Math.random() * 140);
-        var sGain = 5 + Math.floor(Math.random() * 4);
-        VG.v11.s.coins += cGain;
-        VG.v11.s.mats.blacktide_shard += sGain;
+      if (C.stageId === 'dungeon_forest' && VG.v11) {
+        var dfC = 360 + Math.floor(Math.random() * 120);
+        var dfT = Math.random() < 0.45 ? 1 : 0;
+        VG.v11.s.coins += dfC;
+        VG.v11.s.mats.blacktide_shard += 5;
+        if (dfT) VG.v11.s.items.abyss_ticket = (VG.v11.s.items.abyss_ticket || 0) + 1;
         VG.v11.save();
-        VG.ui.toast('黑潮前线清剿完成！获得 ' + cGain + ' 金币 + ' + sGain + ' 黑潮晶屑！', 2800, 'jade');
+        VG.ui.toast('密林地下城通关！+' + dfC + ' 金币 +5 晶屑' + (dfT ? ' + 🎫深渊挑战券×1！' : '！'), 3000, 'jade');
+      } else if (C.stageId === 'frontline' && VG.v11) {
+        var cGain = 580 + Math.floor(Math.random() * 160);
+        VG.v11.s.coins += cGain;
+        VG.v11.s.mats.blacktide_shard += 8;
+        VG.v11.s.items.abyss_ticket = (VG.v11.s.items.abyss_ticket || 0) + 1;
+        VG.v11.save();
+        VG.ui.toast('奥赫玛前线 3 房全通！+' + cGain + ' 金币 +8 晶屑 + 🎫深渊挑战券×1！', 3200, 'jade');
       } else if (C.stageId === 'boss_armored' && VG.v11) {
-        var bCoins = 950 + Math.floor(Math.random() * 250);
-        var bShards = 12;
-        var bMithril = Math.random() < 0.45 ? 1 : 0;
+        var bCoins = 1050 + Math.floor(Math.random() * 300);
+        var bMithril = Math.random() < 0.55 ? 1 : 0;
+        var bPink = Math.random() < 0.45 ? VG.v11.grantRandomPink() : null;
         VG.v11.s.coins += bCoins;
-        VG.v11.s.mats.blacktide_shard += bShards;
+        VG.v11.s.mats.blacktide_shard += 14;
         if (bMithril) VG.v11.s.mats.dawn_mithril += 1;
         VG.v11.s.stats.bossClears++;
         VG.v11.save();
         VG.save.unlock('boss_clear');
-        VG.ui.toast('斩破黑潮重甲头目！获得 ' + bCoins + ' 金币 + 12 晶屑' + (bMithril ? ' + 粉色【黎明秘银】×1！' : '！'), 3200, 'pink');
+        VG.ui.toast('斩破裂甲重甲首领！+' + bCoins + ' 币 +14 晶屑' + (bMithril ? ' + 粉色黎明秘银' : '') + (bPink ? ' + 封装粉装 ' + bPink.name + '！' : '！'), 3600, 'pink');
+      } else if (C.stageId === 'dungeon_abyss' && VG.v11) {
+        var abCoins = 820 + Math.floor(Math.random() * 280);
+        var abPink = Math.random() < 0.78 ? VG.v11.grantRandomPink() : null;
+        var abMithril = Math.random() < 0.65 ? 1 : 0;
+        VG.v11.s.coins += abCoins;
+        VG.v11.s.mats.blacktide_shard += 16;
+        if (abMithril) VG.v11.s.mats.dawn_mithril += 1;
+        VG.v11.save();
+        VG.save.unlock('abyss_clear');
+        FX.startPillar(m.x - 45, m.y - 20, 2.4);
+        VG.ui.toast('✦ 深渊柱闪光大爆！+' + abCoins + ' 币 +16 晶屑' + (abPink ? ' + ' + abPink.name : '') + (abMithril ? ' + 粉色【黎明秘银】！' : '！'), 3800, 'pink');
       } else {
         VG.ui.toast(VG.game.manifest.scripts.combat_victory_drop, 2600, 'pink');
       }
@@ -602,7 +782,45 @@
         for (var s = 0; s < 26; s++) {
           FX.spawn({ x: P.x + (Math.random() - 0.5) * 90, y: P.y, vx: (Math.random() - 0.5) * 260, vy: -30 - Math.random() * 90, g: 260, life: 0.5 + Math.random() * 0.5, size: 3, color: s % 2 ? '#FFD97A' : '#FFEFC0' });
         }
-        for (var mi = 0; mi < C.monsters.length; mi++) {
+        // 深渊恶魔柱绘制
+    if (C.abyssPillar && C.abyssPillar.alive) {
+      items.push({ y: C.abyssPillar.y, fn: function () {
+        var ap = C.abyssPillar;
+        ctx.save();
+        ctx.translate(ap.x, ap.y);
+        var ag = ctx.createRadialGradient(0, -56, 8, 0, -56, 62);
+        ag.addColorStop(0, 'rgba(215,130,255,.75)');
+        ag.addColorStop(1, 'rgba(110,30,180,0)');
+        ctx.fillStyle = ag; ctx.fillRect(-62, -118, 124, 124);
+        ctx.fillStyle = ap.flash > 0 ? '#ffffff' : '#2f164a';
+        ctx.fillRect(-20, -114, 40, 114);
+        ctx.strokeStyle = '#e0aaff'; ctx.lineWidth = 2;
+        ctx.strokeRect(-20, -114, 40, 114);
+        ctx.fillStyle = '#ff6ec7';
+        ctx.fillRect(-5, -96, 10, 76);
+        // 柱血条
+        ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(-34, -128, 68, 6);
+        ctx.fillStyle = '#d980ff'; ctx.fillRect(-34, -128, 68 * Math.max(0, ap.hp / ap.maxHp), 6);
+        ctx.fillStyle = '#ffe6ff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('深渊恶魔柱（攻破爆装！）', 0, -134);
+        ctx.restore();
+      } });
+    }
+    // 地面弹跳掉落物绘制
+    for (var li2 = 0; li2 < C.loots.length; li2++) {
+      (function (lt) {
+        items.push({ y: lt.y, fn: function () {
+          ctx.save();
+          ctx.translate(lt.x, lt.y - lt.z);
+          ctx.fillStyle = lt.color;
+          ctx.fillRect(-4, -8, 8, 8);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-2, -6, 3, 3);
+          ctx.restore();
+        } });
+      })(C.loots[li2]);
+    }
+    for (var mi = 0; mi < C.monsters.length; mi++) {
           var mm = C.monsters[mi];
           if (mm.alive && Math.abs(mm.x - P.x) < 105 && Math.abs(mm.y - P.y) < 62) hitMonster(mm, 92, { heavy: true, knock: 16 });
         }
@@ -641,15 +859,21 @@
       if (C.gate.t >= C.gate.dur) C.gate = null;
     }
 
-    // 怪物 AI
+    // 怪物 AI + 浮空重力 + DNF 伤害缓降白血条
     for (var i = 0; i < C.monsters.length; i++) {
       var m = C.monsters[i];
       if (m.flash > 0) m.flash -= dt;
       if (m.shake > 0) m.shake -= dt;
       if (m.mark > 0) m.mark -= dt;
       if (m.hitSlow > 0) m.hitSlow -= dt;
+      if (m.hpTrail > m.hp) m.hpTrail = Math.max(m.hp, m.hpTrail - m.maxHp * 0.75 * dt);
+      if (m.z > 0 || (m.vz || 0) > 0) {
+        m.vz = (m.vz || 0) - 460 * dt;
+        m.z = (m.z || 0) + m.vz * dt * 0.25;
+        if (m.z <= 0) { m.z = 0; m.vz = 0; FX.burst(m.x, m.y, 6, { color: 'rgba(200,180,220,.7)', speedMax: 35, lifeMax: 0.28 }); }
+      }
       if (!m.alive) { if (m.dying > 0) m.dying -= dt; continue; }
-      if (C.victoryT >= 0) continue;
+      if (C.victoryT >= 0 || m.z > 4) continue;
 
       m.t += dt;
       m.wander += dt;
@@ -786,6 +1010,40 @@
       }
     }
 
+    if (C.abyssPillar && C.abyssPillar.flash > 0) C.abyssPillar.flash -= dt;
+    // 右侧切房传送光门检测（GO ➔ 下一房间）
+    if (C.roomGate && P.x > W - 88) {
+      P.hp = Math.min(P.maxHp, P.hp + 25);
+      FX.flashScreen('rgba(140,255,220,.45)', 0.24);
+      VG.audio.confirm();
+      C.spawnRoom(C.room + 1);
+      return;
+    }
+    // 地面弹跳掉落物物理 & 磁吸拾取
+    for (var li = C.loots.length - 1; li >= 0; li--) {
+      var lt = C.loots[li];
+      lt.t += dt; lt.life -= dt;
+      if (lt.z > 0 || lt.vz > 0) {
+        lt.vz -= 420 * dt;
+        lt.z += lt.vz * dt * 0.28;
+        lt.x += lt.vx * dt; lt.y += lt.vy * dt;
+        if (lt.z <= 0) { lt.z = 0; lt.vz = 0; lt.vx *= 0.2; lt.vy *= 0.2; }
+      } else if (lt.t > 0.35) {
+        var dlx = P.x - lt.x, dly = P.y - lt.y;
+        var ld = Math.hypot(dlx, dly);
+        if (ld < 130 || C.roomGate || C.victoryT >= 0) {
+          lt.x += (dlx / (ld || 1)) * 280 * dt;
+          lt.y += (dly / (ld || 1)) * 280 * dt;
+        }
+        if (ld < 24) {
+          FX.burst(P.x, P.y - 36, 6, { color: lt.color, speedMax: 45, lifeMax: 0.3 });
+          C.loots.splice(li, 1);
+          continue;
+        }
+      }
+      if (lt.life <= 0) C.loots.splice(li, 1);
+    }
+
     // 死亡：若带逐火复活币或序章则满血再起
     if (P.hp <= 0) {
       if (C.stageId !== 'prologue' && VG.v11 && VG.v11.s.items.revive_coin > 0) {
@@ -843,7 +1101,12 @@
   C.draw = function (ctx) {
     if (!C.P) return;
     var P = C.P;
-    var bgImg = VG.assets.img['bg:forest'];
+    var bgKey = 'bg:forest';
+    if (C.stageId === 'forest_gather') bgKey = 'bg:safe_camp';
+    else if (C.stageId === 'frontline') bgKey = 'bg:frontline';
+    else if (C.stageId === 'dungeon_abyss') bgKey = 'bg:abyss';
+    else if (C.stageId === 'boss_armored') bgKey = C.room >= 2 ? 'bg:abyss' : 'bg:frontline';
+    var bgImg = VG.assets.img[bgKey] || VG.assets.img['bg:forest'];
     if (bgImg) {
       ctx.imageSmoothingEnabled = true;
       var s = Math.max(W / bgImg.width, H / bgImg.height) * 1.03;
@@ -919,6 +1182,44 @@
         } });
       })(C.allies[ai3]);
     }
+    // 深渊恶魔柱绘制
+    if (C.abyssPillar && C.abyssPillar.alive) {
+      items.push({ y: C.abyssPillar.y, fn: function () {
+        var ap = C.abyssPillar;
+        ctx.save();
+        ctx.translate(ap.x, ap.y);
+        var ag = ctx.createRadialGradient(0, -56, 8, 0, -56, 62);
+        ag.addColorStop(0, 'rgba(215,130,255,.75)');
+        ag.addColorStop(1, 'rgba(110,30,180,0)');
+        ctx.fillStyle = ag; ctx.fillRect(-62, -118, 124, 124);
+        ctx.fillStyle = ap.flash > 0 ? '#ffffff' : '#2f164a';
+        ctx.fillRect(-20, -114, 40, 114);
+        ctx.strokeStyle = '#e0aaff'; ctx.lineWidth = 2;
+        ctx.strokeRect(-20, -114, 40, 114);
+        ctx.fillStyle = '#ff6ec7';
+        ctx.fillRect(-5, -96, 10, 76);
+        // 柱血条
+        ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(-34, -128, 68, 6);
+        ctx.fillStyle = '#d980ff'; ctx.fillRect(-34, -128, 68 * Math.max(0, ap.hp / ap.maxHp), 6);
+        ctx.fillStyle = '#ffe6ff'; ctx.font = 'bold 10px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('深渊恶魔柱（攻破爆装！）', 0, -134);
+        ctx.restore();
+      } });
+    }
+    // 地面弹跳掉落物绘制
+    for (var li2 = 0; li2 < C.loots.length; li2++) {
+      (function (lt) {
+        items.push({ y: lt.y, fn: function () {
+          ctx.save();
+          ctx.translate(lt.x, lt.y - lt.z);
+          ctx.fillStyle = lt.color;
+          ctx.fillRect(-4, -8, 8, 8);
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(-2, -6, 3, 3);
+          ctx.restore();
+        } });
+      })(C.loots[li2]);
+    }
     for (var mi = 0; mi < C.monsters.length; mi++) {
       (function (m) {
         items.push({ y: m.y, fn: function () { drawMonster(ctx, m); } });
@@ -955,6 +1256,24 @@
       ctx.restore();
     }
 
+    // 右侧切房传送光门（GO ➔）
+    if (C.roomGate) {
+      ctx.save();
+      var pulse = 0.65 + 0.35 * Math.sin(C.t * 7);
+      var gx = W - 44, gy = 278;
+      var gr = ctx.createRadialGradient(gx, gy - 26, 6, gx, gy - 26, 48);
+      gr.addColorStop(0, 'rgba(130,255,215,' + (0.85 * pulse) + ')');
+      gr.addColorStop(1, 'rgba(60,200,160,0)');
+      ctx.fillStyle = gr; ctx.fillRect(gx - 48, gy - 74, 96, 96);
+      ctx.fillStyle = '#fff5cc';
+      ctx.font = 'bold 14px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('GO ➔', gx + Math.sin(C.t * 8) * 5, gy - 54);
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('下一房间', gx, gy - 38);
+      ctx.restore();
+    }
+
     FX.drawWorld(ctx);
 
     drawHud(ctx);
@@ -978,36 +1297,40 @@
       ctx.restore();
     }
 
-    // 1.1 专属顶栏进度（Boss 巨型血条 / 安全林地剩余采集点）
-    if (C.stageId === 'boss_armored' && C.monsters[0] && C.monsters[0].alive) {
-      var bm = C.monsters[0];
-      var bw = 260, bx = (W - bw) / 2, by = 14;
+    // 1.2 统一顶栏：Boss 巨型血条 / 深渊柱进度 / 安全林地进度
+    var activeBoss = null;
+    for (var bi = 0; bi < C.monsters.length; bi++) if (C.monsters[bi].alive && C.monsters[bi].isBoss) activeBoss = C.monsters[bi];
+    if (activeBoss) {
+      var bm = activeBoss;
+      var bw = 260, bx = (W - bw) / 2, by = 12;
       ctx.save();
-      ctx.fillStyle = 'rgba(12, 8, 18, .78)';
-      ctx.fillRect(bx - 4, by - 4, bw + 8, 22);
-      ctx.strokeStyle = 'rgba(255, 110, 130, .75)';
-      ctx.lineWidth = 1.2;
-      ctx.strokeRect(bx - 4, by - 4, bw + 8, 22);
+      ctx.fillStyle = 'rgba(12, 8, 18, .82)';
+      ctx.fillRect(bx - 4, by - 4, bw + 8, 24);
+      ctx.strokeStyle = bm.phase2 ? 'rgba(255, 70, 120, .95)' : 'rgba(255, 110, 130, .75)';
+      ctx.lineWidth = 1.4;
+      ctx.strokeRect(bx - 4, by - 4, bw + 8, 24);
       ctx.fillStyle = '#3a1420';
-      ctx.fillRect(bx, by + 8, bw, 7);
-      ctx.fillStyle = '#ff4d6d';
-      ctx.fillRect(bx, by + 8, bw * Math.max(0, bm.hp / bm.maxHp), 7);
+      ctx.fillRect(bx, by + 9, bw, 8);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx, by + 9, bw * Math.max(0, (bm.hpTrail || bm.hp) / bm.maxHp), 8);
+      ctx.fillStyle = bm.phase2 ? '#ff2a6d' : '#ff4d6d';
+      ctx.fillRect(bx, by + 9, bw * Math.max(0, bm.hp / bm.maxHp), 8);
       ctx.fillStyle = '#ffe5ea';
       ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('裂甲黑潮重甲头目  ' + Math.max(0, Math.ceil(bm.hp)) + ' / ' + bm.maxHp, W / 2, by + 5);
+      ctx.fillText((bm.name || '裂甲黑潮重甲头目') + (bm.phase2 ? ' [狂暴]' : '') + '  ' + Math.max(0, Math.ceil(bm.hp)) + ' / ' + bm.maxHp, W / 2, by + 6);
       ctx.restore();
     } else if (C.stageId === 'forest_gather') {
       var rem = C.nodes.filter(function (x) { return x.alive; }).length;
       ctx.save();
       ctx.fillStyle = 'rgba(8, 26, 20, .82)';
-      ctx.fillRect(W / 2 - 96, 10, 192, 20);
+      ctx.fillRect(W / 2 - 102, 10, 204, 20);
       ctx.strokeStyle = 'rgba(130, 255, 210, .55)';
-      ctx.strokeRect(W / 2 - 96, 10, 192, 20);
+      ctx.strokeRect(W / 2 - 102, 10, 204, 20);
       ctx.fillStyle = '#d8fff0';
       ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('安全林地采集 · 剩余节点 ' + rem + ' / ' + C.nodes.length, W / 2, 23);
+      ctx.fillText('🌿 平安林地 · 剩余采集点 ' + rem + ' / ' + C.nodes.length, W / 2, 23);
       ctx.restore();
     }
   };
@@ -1169,13 +1492,15 @@
 
   function drawMonster(ctx, m) {
     if (!m.alive && m.dying <= 0) return;
-    VG.game.shadow(ctx, m.x, m.y, 24);
+    var airZ = m.z || 0;
+    VG.game.shadow(ctx, m.x, m.y, Math.max(10, (m.isBoss ? 32 : 24) - airZ * 0.2));
     var flash = m.flash > 0;
     ctx.save();
     if (!m.alive) ctx.globalAlpha = Math.max(0, m.dying / 0.7);
     var shake = m.shake > 0 ? Math.sin(C.t * 80) * 3 : 0;
-    var spr = flash ? VG.assets.sprite.monster.white : VG.assets.sprite.monster.canvas;
-    var scale = (m.isBoss ? 1.46 : 0.98) + (m.state === 'wind' ? Math.sin(m.t * 22) * 0.05 : 0);
+    var baseSpr = (m.isBoss && VG.assets.sprite.bossAxe) ? VG.assets.sprite.bossAxe : VG.assets.sprite.monster;
+    var spr = flash ? baseSpr.white : baseSpr.canvas;
+    var scale = (m.isBoss ? (VG.assets.sprite.bossAxe ? 1.05 : 1.46) : (m.isElite ? 1.12 : 0.96)) + (m.state === 'wind' ? Math.sin(m.t * 22) * 0.05 : 0);
     if (m.isBoss && m.state === 'wind') {
       ctx.save();
       ctx.strokeStyle = 'rgba(255,80,95,.85)';
@@ -1187,11 +1512,13 @@
       ctx.stroke();
       ctx.restore();
     }
-    var bob = Math.sin(m.wander * 2) * 1.6;
+    var bob = airZ > 0 ? 0 : Math.sin(m.wander * 2) * 1.6;
     var w = spr.width * scale, h = spr.height * scale;
     ctx.save();
-    ctx.translate(m.x + shake, m.y + bob);
-    ctx.scale(m.facing, 1);
+    ctx.translate(m.x + shake, m.y + bob - airZ);
+    // bossAxe 原图朝左，因此面向左(-1)时不翻转
+    var flipX = (m.isBoss && VG.assets.sprite.bossAxe) ? -m.facing : m.facing;
+    ctx.scale(flipX, 1);
     ctx.drawImage(spr, -w / 2, -h, w, h);
     ctx.restore();
     ctx.restore();
@@ -1202,20 +1529,22 @@
       ctx.strokeStyle = 'rgba(120,240,255,.9)';
       ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(m.x, m.y - 56, 30 + Math.sin(C.t * 6) * 2, 0, Math.PI * 2);
+      ctx.arc(m.x, m.y - 56 - airZ, 30 + Math.sin(C.t * 6) * 2, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
 
-    // 小血条
-    if (m.alive) {
-      var bw = 46, bh = 3.2;
-      var bx = m.x - bw / 2, by = m.y - 122;
-      ctx.fillStyle = 'rgba(6,4,12,.72)';
+    // 小血条（带 DNF 伤害延迟白条）
+    if (m.alive && !m.isBoss) {
+      var bw = m.isElite ? 56 : 46, bh = 3.8;
+      var bx = m.x - bw / 2, by = m.y - 122 - airZ;
+      ctx.fillStyle = 'rgba(6,4,12,.78)';
       ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
-      ctx.fillStyle = '#7d3f6a';
+      ctx.fillStyle = '#4a203e';
       ctx.fillRect(bx, by, bw, bh);
-      ctx.fillStyle = m.mark > 0 ? '#7df0ff' : '#e0779f';
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(bx, by, bw * Math.max(0, (m.hpTrail || m.hp) / m.maxHp), bh);
+      ctx.fillStyle = m.mark > 0 ? '#7df0ff' : (m.isElite ? '#ffaa4d' : '#e0779f');
       ctx.fillRect(bx, by, bw * Math.max(0, m.hp / m.maxHp), bh);
     }
 
@@ -1283,23 +1612,35 @@
       ctx.fillStyle = 'rgba(140,220,255,.85)';
       ctx.fillRect(bx, by - 3, bw * Math.min(1, P.shield / 30), 2);
     }
-    ctx.fillStyle = '#d9fff0';
+    // 怒气/觉醒槽（满 100% 按 O 释放极境奥义）
+    ctx.fillStyle = 'rgba(10,6,18,.7)';
+    ctx.fillRect(bx, by + bh + 3, bw, 4);
+    var rPct = Math.max(0, Math.min(1, (P.rage || 0) / 100));
+    ctx.fillStyle = rPct >= 1 ? '#ffd97a' : '#c084fc';
+    ctx.fillRect(bx, by + bh + 3, bw * rPct, 4);
+    ctx.fillStyle = rPct >= 1 ? '#ffe699' : '#d9fff0';
     ctx.font = '9px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'left';
-    ctx.fillText(C.cls.name + ' · ' + C.kit.s1Name + ' / ' + C.kit.s2Name, bx, by + bh + 11);
+    ctx.fillText(C.cls.name + (rPct >= 1 ? ' · [按 O 放极境奥义!]' : ' · 怒气 ' + Math.floor(P.rage || 0) + '%'), bx, by + bh + 18);
     ctx.restore();
 
-    // 击杀计数
-    ctx.save();
-    ctx.textAlign = 'center';
-    ctx.font = 'bold 12px "Microsoft YaHei", sans-serif';
-    ctx.fillStyle = 'rgba(240,255,248,.92)';
-    ctx.strokeStyle = 'rgba(0,0,0,.6)';
-    ctx.lineWidth = 3;
-    var txt = '黑潮侵蚀怪  ' + Math.min(3, C.kills) + ' / 3';
-    ctx.strokeText(txt, W / 2, 22);
-    ctx.fillText(txt, W / 2, 22);
-    ctx.restore();
+    // 房间 / 击杀计数（非 Boss / 非平安采集时显示）
+    var hasLiveBoss = C.monsters.some(function (x) { return x.alive && x.isBoss; });
+    if (!hasLiveBoss && C.stageId !== 'forest_gather') {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 11px "Microsoft YaHei", sans-serif';
+      ctx.fillStyle = 'rgba(240,255,248,.92)';
+      ctx.strokeStyle = 'rgba(0,0,0,.65)';
+      ctx.lineWidth = 3;
+      var roomTag = C.totalRooms > 1 ? ('房间 ' + C.room + '/' + C.totalRooms + ' · ') : '';
+      var txt = (C.abyssPillar && C.abyssPillar.alive)
+        ? '🌀 黑潮深渊裂隙 · 轰碎深渊恶魔柱！'
+        : (roomTag + '黑潮清剿  ' + Math.min(C.targetKills || 3, C.kills) + ' / ' + (C.targetKills || 3));
+      ctx.strokeText(txt, W / 2, 22);
+      ctx.fillText(txt, W / 2, 22);
+      ctx.restore();
+    }
 
     // 技能冷却条（画布右下，与 DOM 同步）
     var cdItems = [

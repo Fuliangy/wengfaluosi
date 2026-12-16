@@ -1,6 +1,6 @@
 {
   "game_title": "翁法罗斯战记",
-  "subtitle": "1.1.5 三国烟火 · 奥赫玛前线完整版",
+  "subtitle": "1.2 逐火地下城 · 平安区与危险深渊",
   "device_name": "千夜浮梦叶",
   "disclaimer": "本书同人免费福利小游戏，无任何真实充值入口。",
   "assets": {
@@ -8,12 +8,16 @@
       "forest": "assets/generated/bg_forest.jpg",
       "treehouse": "assets/generated/bg_treehouse.jpg",
       "okhema": "assets/generated/bg_okhema.jpg",
-      "ending_peaceful": "assets/generated/ending_peaceful.jpg"
+      "ending_peaceful": "assets/generated/ending_peaceful.jpg",
+      "safe_camp": "assets/generated/bg_safe_camp.jpg",
+      "frontline": "assets/generated/bg_frontline.jpg",
+      "abyss": "assets/generated/bg_abyss.jpg"
     },
     "sprites": {
       "cyrene_happy_portrait": "assets/sprites/cyrene_portrait_happy.png",
       "cyrene_forest_scared": "assets/generated/cyrene_forest_scared.png",
       "monster_blacktide": "assets/generated/monster_blacktide.png",
+      "boss_blacktide_axe": "assets/generated/boss_blacktide_axe.png",
       "player_travelers_pair": "assets/generated/player_travelers_pair.png"
     },
     "classes_1_0": [

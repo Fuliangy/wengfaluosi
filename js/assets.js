@@ -176,6 +176,14 @@
       AS.makeWhite(AS.sprite.monster);
     }
 
+    var bossImg = AS.img['sp:boss_blacktide_axe'];
+    if (bossImg) {
+      var bw2 = bossImg.naturalWidth || bossImg.width;
+      var bh2 = bossImg.naturalHeight || bossImg.height;
+      AS.sprite.bossAxe = AS.makeSprite(cut(bossImg, 0, 0, bw2, bh2, 152, 152), { kind: 'boss' });
+      AS.makeWhite(AS.sprite.bossAxe);
+    }
+
     var cs = AS.img['sp:cyrene_forest_scared'];
     if (cs) {
       var cw = cs.naturalWidth || cs.width;

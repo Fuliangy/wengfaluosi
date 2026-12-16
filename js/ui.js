@@ -188,7 +188,7 @@
     var a = el('div', 'panel-actions center');
     push(a, btn('推开翡翠森林之门', function () { VG.game.enter('create'); }, 'primary big', '▶'));
     if (VG.v11ui) {
-      push(a, btn('直达奥赫玛 1.1（老玩家快捷入口）', function () {
+      push(a, btn('直达奥赫玛 1.2（老玩家快捷入口）', function () {
         if (!VG.save.classId) VG.save.setClass('phainon');
         VG.audio.confirm();
         VG.game.enter('okhema', { lineIndex: 99 });
@@ -631,7 +631,7 @@
         bar.appendChild(btn('✦ 补盾疗伤', function () { VG.combat.squadCommand('heal'); }, 'squad-btn'));
         bar.appendChild(btn('⚔ 全队集火', function () { VG.combat.squadCommand('focus'); }, 'squad-btn'));
       }
-      if (stId === 'frontline' || stId === 'boss_armored') {
+      if (stId === 'frontline' || stId === 'boss_armored' || stId === 'dungeon_forest' || stId === 'dungeon_abyss') {
         var potBtn = btn('🧪 喝红药 (' + (VG.v11.s.items.red_potion || 0) + ')', function () {
           if (VG.combat.drinkPotion()) {
             potBtn.querySelector('.btn-label').textContent = '🧪 喝红药 (' + (VG.v11.s.items.red_potion || 0) + ')';
@@ -646,9 +646,13 @@
       shell.appendChild(bar);
     }
     var tip = stId === 'forest_gather'
-      ? '安全林地：靠近发光草药/树根按【普攻 J】采集，概率爆粉色【黎明秘银】！'
+      ? '平安林地：靠近发光草药/树根按【普攻 J】采集，概率爆粉色【黎明秘银】！'
+      : stId === 'dungeon_abyss'
+      ? '黑潮深渊裂隙：先轰碎中央【深渊恶魔柱】，再击溃涌出的狂暴精英爆封装粉装！'
       : stId === 'boss_armored'
-      ? '黑潮重甲头目！留意红圈蓄力，善用底部【换防 / 补盾 / 集火】军阵口令！'
+      ? '裂甲黑潮据点（2房团本）：清完前哨进祭坛，盯抬手打断【破招 COUNTER!】+ 军阵口令！'
+      : stId === 'frontline' || stId === 'dungeon_forest'
+      ? '危险地下城多房推进：打完当前房向右走进【GO ➔ 光门】！连击满怒按【O】放极境奥义！'
       : S.combat_start_tip;
     U.toast(tip, 3000, 'jade');
     VG.audio.confirm();

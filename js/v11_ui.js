@@ -133,31 +133,32 @@
     var header = el('div', 'hub-header');
     var tb = el('div', 'hub-title-box');
     tb.appendChild(el('span', 'sub-title', '前线城邦 · 奥赫玛'));
-    tb.appendChild(el('span', 'hub-ver-tag', '1.1.5 三国烟火'));
+    tb.appendChild(el('span', 'hub-ver-tag', '1.2 逐火地下城'));
     header.appendChild(tb);
 
     var res = el('div', 'hub-res-bar');
-    res.appendChild(el('span', 'res-pill gold', '💰 ' + s.coins + ' 金币'));
+    res.appendChild(el('span', 'res-pill gold', '💰 ' + s.coins + ' 币'));
     res.appendChild(el('span', 'res-pill purple', '💎 晶屑 ' + (s.mats.blacktide_shard || 0)));
     res.appendChild(el('span', 'res-pill pink', '✦ 秘银 ' + (s.mats.dawn_mithril || 0)));
-    res.appendChild(el('span', 'res-pill', '🧪 红药 ' + (s.items.red_potion || 0)));
+    res.appendChild(el('span', 'res-pill', '🎫 深渊券 ' + (s.items.abyss_ticket || 0)));
     header.appendChild(res);
     wrap.appendChild(header);
 
     // 当前装备与战力条
     var eqBar = el('div', 'hub-equip-strip');
     var eqLeft = el('span', '');
-    eqLeft.appendChild(el('span', '', '当前武器：'));
-    var eqNm = el('span', 'hub-equip-name ' + (eq.rarity === 5 ? 'gold' : ''), eq.name + (eq.plus ? ' +' + eq.plus : '') + (eq.rarity === 5 ? ' [' + VG.v11.refineText(eq.refine) + ']' : ''));
+    eqLeft.appendChild(el('span', '', '佩兵：'));
+    var eqCls = eq.rarity === 5 ? 'gold' : eq.rarity >= 4.5 ? 'pink' : '';
+    var eqNm = el('span', 'hub-equip-name ' + eqCls, eq.name + (eq.plus ? ' +' + eq.plus : '') + (eq.rarity === 5 ? ' [' + VG.v11.refineText(eq.refine) + ']' : ''));
     eqLeft.appendChild(eqNm);
     eqBar.appendChild(eqLeft);
-    eqBar.appendChild(el('span', '', '战力评估 ' + bonus.powerScore + ' · 伤害倍率 ×' + bonus.dmgMul.toFixed(2)));
+    eqBar.appendChild(el('span', '', '战力 ' + bonus.powerScore + ' · 暴击 ' + Math.round((bonus.critRate || 0.16) * 100) + '% · 封装粉装 ' + (s.sealedPinks ? s.sealedPinks.length : 0)));
     wrap.appendChild(eqBar);
 
     // 八大核心功能网格
     var grid = el('div', 'hub-grid');
     var tiles = [
-      { ico: '⚔', name: '出征副本', desc: '安全林地摸粉矿 / 黑潮前线 / 重甲头目四人演兵', cls: 'accent-gold', fn: function () { UI11.renderStages(panel); } },
+      { ico: '🗺', name: '世界地图·出征', desc: '平安区搬砖 / 多房危险地下城 / 深渊砸柱爆粉装', cls: 'accent-gold', fn: function () { UI11.renderStages(panel); } },
       { ico: '✦', name: '神兵祈愿', desc: '0.7% 五职业专武池 · 80/160 保底 · 专精五', cls: 'accent-purple', fn: function () { UI11.renderGacha(panel); } },
       { ico: '⚒', name: '工坊铁砧', desc: '晶屑强化武器 · +10 以上失败碎武！', cls: 'accent-gold', fn: function () { UI11.renderAnvil(panel); } },
       { ico: '🛒', name: '奇美拉杂货', desc: '止血红药 / 蜜麦疲劳药 / 复活币 / 保护符', cls: '', fn: function () { UI11.renderShop(panel); } },
@@ -216,28 +217,60 @@
     return wrap;
   }
 
-  /* ---------------- 1. 出征副本选择 ---------------- */
+  /* ---------------- 1. DNF 风格世界地图（平安地区 × 危险地下城） ---------------- */
+  var stageTab = 'all';
   UI11.renderStages = function (panel) {
-    var wrap = makeSubHeader(panel, '⚔ 奥赫玛出征 · 选择战区');
-    wrap.appendChild(el('div', 'v11-muted', '当前疲劳 ' + VG.v11.s.fatigue + '% · 光合 ' + VG.v11.s.photo + '%（点击顶栏☀可晒太阳蓄能，杂货摊可购蜜麦疲劳药）'));
+    var wrap = makeSubHeader(panel, '🗺 逐火世界地图 · 平安地区 × 危险地下城');
+    var s = VG.v11.s;
+    var topBar = el('div', 'v11-row');
+    var tabs = el('div', 'zone-tabs');
+    [
+      { id: 'all', label: '全部区域' },
+      { id: 'safe', label: '🌿 平安地区' },
+      { id: 'danger', label: '⚔ 危险地下城' }
+    ].forEach(function (tb) {
+      var b = btn(tb.label, function () { stageTab = tb.id; UI11.renderStages(panel); }, (stageTab === tb.id ? 'primary' : 'ghost') + ' small');
+      tabs.appendChild(b);
+    });
+    topBar.appendChild(tabs);
+    topBar.appendChild(el('span', 'v11-muted', '疲劳 ' + s.fatigue + '% · 光合 ' + s.photo + '% · 深渊券 ' + (s.items.abyss_ticket || 0)));
+    wrap.appendChild(topBar);
+
     var list = el('div', 'sub-scroll');
+    // 若在平安区视图，附带快速跳转茶棚与空树屋
+    if (stageTab === 'safe') {
+      var cTea = el('div', 'v11-card');
+      var rT = el('div', 'v11-row');
+      rT.appendChild(el('strong', '', '🍵 层岩东口 · 芦席茶棚'));
+      rT.appendChild(el('span', 'zone-badge safe', '平安休整区'));
+      rT.appendChild(btn('进棚歇脚', function () { UI11.showTeaEvent(panel); }, 'primary small'));
+      cTea.appendChild(rT);
+      cTea.appendChild(el('div', 'v11-muted', '绝对安全区：喝碗粗茶恢复光合与每日疲劳，偶遇玄金长袍茶客等三国烟火事件。'));
+      list.appendChild(cTea);
+    }
+
     VG.v11Data.stages.forEach(function (st) {
-      var card = el('div', 'v11-card ' + (st.id === 'boss_armored' ? 'gold' : st.id === 'forest_gather' ? 'pink' : ''));
+      if (stageTab !== 'all' && st.zone !== stageTab) return;
+      var isAbyss = st.id === 'dungeon_abyss';
+      var isBoss = st.id === 'boss_armored';
+      var badgeCls = st.zone === 'safe' ? 'safe' : isAbyss ? 'abyss' : isBoss ? 'boss' : st.id === 'frontline' ? 'hard' : 'normal';
+      var card = el('div', 'v11-card ' + (isBoss ? 'gold' : (isAbyss || st.zone === 'safe') ? 'pink' : ''));
       var r1 = el('div', 'v11-row');
-      r1.appendChild(el('strong', '', st.name));
-      r1.appendChild(el('span', 'res-pill', st.tag));
+      r1.appendChild(el('strong', '', (st.zone === 'safe' ? '🌿 ' : isAbyss ? '🌀 ' : '⚔ ') + st.name));
+      r1.appendChild(el('span', 'zone-badge ' + badgeCls, st.danger + (st.rooms > 1 ? ' · ' + st.rooms + ' 房间' : '')));
       card.appendChild(r1);
       card.appendChild(el('div', 'v11-muted', st.desc));
       var r2 = el('div', 'v11-row');
-      r2.appendChild(el('span', 'v11-muted', '消耗：疲劳 ' + st.fatigueCost + '% · 光合 ' + st.photoCost + '% ｜ 掉落：' + st.rewards));
-      r2.appendChild(btn('立刻出征', function () {
+      var costTxt = '疲劳 ' + st.fatigueCost + '% · 光合 ' + st.photoCost + '%' + (st.ticketCost ? ' · 🎫 深渊券×' + st.ticketCost : '');
+      r2.appendChild(el('span', 'v11-muted', '消耗：' + costTxt + ' ｜ ' + st.rewards));
+      r2.appendChild(btn(st.zone === 'safe' ? '进入平安区' : isAbyss ? '砸柱刷深渊！' : '出征地下城', function () {
         var chk = VG.v11.canEnterStage(st.id);
         if (!chk.ok) { VG.ui.toast(chk.msg, 2400, 'pink'); return; }
         VG.v11.consumeStageCost(st.id);
         VG.v11.currentStage = st.id;
         VG.audio.confirm();
         VG.game.enter('combat');
-      }, 'primary small', '⚔'));
+      }, 'primary small', st.zone === 'safe' ? '🌿' : '⚔'));
       card.appendChild(r2);
       list.appendChild(card);
     });
@@ -396,10 +429,36 @@
     var wrap = makeSubHeader(panel, '⚖ 拍卖行 · 迷迷空间锚点（5% 虚拟税）');
     wrap.appendChild(el('div', 'v11-muted', '三国跨城明码标价交割，再也不用被酒馆门口的二道贩子霍克拦路压价啦！（当前金币：' + VG.v11.s.coins + '）'));
     var list = el('div', 'sub-scroll');
-    var keys = ['dawn_mithril', 'blacktide_shard', 'red_potion'];
+    // 封装粉装专柜（未解封可卖高价，解封即绑定装备！）
+    var pinks = VG.v11.s.sealedPinks || [];
+    pinks.forEach(function (pk) {
+      var pCard = el('div', 'v11-card pink');
+      var pr1 = el('div', 'v11-row');
+      pr1.appendChild(el('strong', '', '✦ 未解封 ' + pk.name + '（ATK ' + pk.atk + '）'));
+      pr1.appendChild(el('span', 'res-pill pink', '封装粉装 · 1680 币'));
+      pCard.appendChild(pr1);
+      var pr2 = el('div', 'v11-row');
+      pr2.appendChild(el('span', 'v11-muted', '未解封可挂拍卖行卖给富豪，或滴血解封直接装备！'));
+      var pb = el('div', 'v11-row');
+      pb.appendChild(btn('滴血解封装备', function () {
+        var r = VG.v11.unsealPink(pk.uid);
+        VG.ui.toast(r.msg, 2600, 'pink');
+        UI11.renderAuction(panel);
+      }, 'ghost small'));
+      pb.appendChild(btn('1680币挂拍（5%税）', function () {
+        var r = VG.v11.sellSealedPink(pk.uid);
+        VG.ui.toast(r.msg, 2600, 'jade');
+        UI11.renderAuction(panel);
+      }, 'primary small'));
+      pr2.appendChild(pb);
+      pCard.appendChild(pr2);
+      list.appendChild(pCard);
+    });
+
+    var keys = ['dawn_mithril', 'abyss_ticket', 'blacktide_shard', 'red_potion'];
     keys.forEach(function (k) {
       var cfg = VG.v11Data.auctionPrices[k];
-      var have = k === 'red_potion' ? (VG.v11.s.items.red_potion || 0) : (VG.v11.s.mats[k] || 0);
+      var have = (k === 'red_potion' || k === 'abyss_ticket') ? (VG.v11.s.items[k] || 0) : (VG.v11.s.mats[k] || 0);
       var card = el('div', 'v11-card ' + (k === 'dawn_mithril' ? 'pink' : ''));
       var r1 = el('div', 'v11-row');
       r1.appendChild(el('strong', '', cfg.name + '（持有 ' + have + ' ' + cfg.unit + '）'));

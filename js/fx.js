@@ -102,6 +102,20 @@
     FX.pegasus = { x: x, y: y - 54, t: 0, dur: 1.5 };
   };
 
+  /* 极境奥义全屏高清立绘切入（DNF 觉醒演出） */
+  FX.ultCutin = null;
+  FX.startUltCutin = function (cid, title, color) {
+    FX.ultCutin = { cid: cid, title: title, color: color || '#ffd97a', t: 0, dur: 1.35 };
+    FX.flashScreen('rgba(255,235,190,.55)', 0.2);
+    FX.shakeScreen(6, 0.45);
+  };
+
+  /* 暴击/破招十字星斩击光痕 */
+  FX.slashes = [];
+  FX.slash = function (x, y, color, big) {
+    FX.slashes.push({ x: x, y: y, color: color || '#ffe38a', big: !!big, t: 0, dur: big ? 0.28 : 0.2, ang: rr(-0.7, 0.7) });
+  };
+
   /* 落瓣 */
   FX.spawnPetal = function () {
     FX.petals.push({
@@ -168,6 +182,14 @@
       FX.pegasus.t += dt;
       if (FX.pegasus.t > FX.pegasus.dur) FX.pegasus = null;
     }
+    if (FX.ultCutin) {
+      FX.ultCutin.t += dt;
+      if (FX.ultCutin.t > FX.ultCutin.dur) FX.ultCutin = null;
+    }
+    for (i = FX.slashes.length - 1; i >= 0; i--) {
+      FX.slashes[i].t += dt;
+      if (FX.slashes[i].t >= FX.slashes[i].dur) FX.slashes.splice(i, 1);
+    }
   };
 
   /* ---------------- 世界层绘制 ---------------- */
@@ -215,6 +237,29 @@
       }
     }
     ctx.restore();
+
+    // 暴击/破招十字斩击闪光
+    for (i = 0; i < FX.slashes.length; i++) {
+      var sl = FX.slashes[i];
+      var sp = sl.t / sl.dur;
+      var lenS = (sl.big ? 58 : 34) * (0.6 + sp * 0.7);
+      var alS = 1 - sp;
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = alS;
+      ctx.translate(sl.x, sl.y);
+      ctx.rotate(sl.ang);
+      ctx.strokeStyle = sl.color;
+      ctx.lineWidth = (sl.big ? 5 : 3) * alS;
+      ctx.beginPath(); ctx.moveTo(-lenS, 0); ctx.lineTo(lenS, 0); ctx.stroke();
+      if (sl.big) {
+        ctx.beginPath(); ctx.moveTo(0, -lenS * 0.65); ctx.lineTo(0, lenS * 0.65); ctx.stroke();
+      }
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = (sl.big ? 2 : 1.2) * alS;
+      ctx.beginPath(); ctx.moveTo(-lenS * 0.85, 0); ctx.lineTo(lenS * 0.85, 0); ctx.stroke();
+      ctx.restore();
+    }
 
     // 伤害数字
     for (i = 0; i < FX.dmgList.length; i++) {
@@ -314,6 +359,47 @@
     }
 
     if (FX.demo) FX.drawDemo(ctx, W, H, FX.demo);
+
+    // DNF 觉醒奥义高清立绘横幅切入
+    if (FX.ultCutin) {
+      var uc = FX.ultCutin;
+      var up = uc.t / uc.dur;
+      var slide = up < 0.18 ? (up / 0.18) : up > 0.78 ? (1 - (up - 0.78) / 0.22) : 1;
+      ctx.save();
+      ctx.globalAlpha = 0.88 * slide;
+      var bandY = H * 0.22, bandH = 126;
+      var ug = ctx.createLinearGradient(0, bandY, W, bandY);
+      ug.addColorStop(0, 'rgba(8,6,18,.92)');
+      ug.addColorStop(0.55, 'rgba(30,18,46,.82)');
+      ug.addColorStop(1, 'rgba(8,6,18,0)');
+      ctx.fillStyle = ug;
+      ctx.fillRect(0, bandY, W, bandH);
+      ctx.fillStyle = uc.color;
+      ctx.fillRect(0, bandY, W, 3);
+      ctx.fillRect(0, bandY + bandH - 3, W, 3);
+      // 速度线
+      ctx.strokeStyle = 'rgba(255,255,255,.26)';
+      ctx.lineWidth = 1.5;
+      for (var ul = 0; ul < 12; ul++) {
+        var ly = bandY + 10 + ul * 10;
+        var lx = ((uc.t * 900 + ul * 83) % (W + 180)) - 90;
+        ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx + 110, ly); ctx.stroke();
+      }
+      // 高清立绘切入
+      var hdIm = VG.assets && VG.assets.img['clsHd:' + uc.cid];
+      if (hdIm) {
+        var ix = -30 + slide * 68;
+        ctx.drawImage(hdIm, ix, bandY - 24, 108, 174);
+      }
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'italic bold 26px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText('✦ 极境奥义 · ' + uc.title, 165, bandY + 62);
+      ctx.fillStyle = uc.color;
+      ctx.font = 'bold 13px "Microsoft YaHei", sans-serif';
+      ctx.fillText('AWAKENING OVERDRIVE — 逐火传承全解放', 168, bandY + 90);
+      ctx.restore();
+    }
 
     if (FX.flash.t > 0 && FX.flash.dur > 0) {
       ctx.save();

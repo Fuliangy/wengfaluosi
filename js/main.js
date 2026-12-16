@@ -179,7 +179,8 @@
     'j': 'atk', 'z': 'atk', ' ': 'atk', 'enter': 'atk',
     'k': 'jump', 'x': 'jump',
     'u': 's1', '1': 's1',
-    'i': 's2', '2': 's2'
+    'i': 's2', '2': 's2',
+    'o': 'ult', 'l': 'ult', '3': 'ult'
   };
   var dirKeys = {
     'w': [0, -1], 'a': [-1, 0], 's': [0, 1], 'd': [1, 0],
@@ -340,8 +341,14 @@
     if (!kit) return;
     var b1 = document.querySelector('[data-key="s1"]');
     var b2 = document.querySelector('[data-key="s2"]');
+    var bu = document.querySelector('[data-key="ult"]');
     if (b1) b1.style.setProperty('--cd', (P.cd1 > 0 ? P.cd1 / kit.cd1 : 0).toFixed(3));
     if (b2) b2.style.setProperty('--cd', (P.cd2 > 0 ? P.cd2 / kit.cd2 : 0).toFixed(3));
+    if (bu) {
+      var r = Math.max(0, Math.min(1, (P.rage || 0) / 100));
+      bu.style.setProperty('--cd', (1 - r).toFixed(3));
+      bu.classList.toggle('ready', r >= 1);
+    }
   }
 
   /* ================= 开机 ================= */

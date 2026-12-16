@@ -14,7 +14,11 @@
     { id: 'forum_post', name: '梦叶手绘 · 论坛留墨' },
     { id: 'tea_treat', name: '雨前石茶 · 替客结账' },
     { id: 'hawke_busted', name: '酒馆擒奸 · 霍克落荒' },
-    { id: 'leaf_mint', name: '三千摩拉 · 击穿倒爷' }
+    { id: 'leaf_mint', name: '三千摩拉 · 击穿倒爷' },
+    { id: 'abyss_clear', name: '深渊闪光 · 砸柱爆装' },
+    { id: 'counter_master', name: '盯抬手破招 · 老秦真传' },
+    { id: 'ult_awaken', name: '极境奥义 · 黄金觉醒' },
+    { id: 'pink_gear', name: '封装粉装 · 欧气爆棚' }
   ];
 
   var DEFAULT_STATE = function () {
@@ -29,10 +33,13 @@
       },
       items: {
         red_potion: 3,
-        honey_fatigue: 1,
+        honey_fatigue: 2,
         revive_coin: 2,
-        protect_charm: 1
+        protect_charm: 1,
+        abyss_ticket: 2
       },
+      /* 未解封的封装粉装（可挂拍卖行高价出售，或滴血绑定装备） */
+      sealedPinks: [],
       /* 武器强化与专武库 */
       weapons: {
         starter: { id: 'starter', name: '新手逐火武器', rarity: 3, plus: 0, refine: 1, atk: 10 }
@@ -93,6 +100,8 @@
             SYS.s.stats = Object.assign(base.stats, o.stats || {});
             SYS.s.weapons = Object.assign(base.weapons, o.weapons || {});
             if (!Array.isArray(SYS.s.userPosts)) SYS.s.userPosts = [];
+            if (!Array.isArray(SYS.s.sealedPinks)) SYS.s.sealedPinks = [];
+            if (SYS.s.items.abyss_ticket == null) SYS.s.items.abyss_ticket = 2;
             if (!SYS.s.likedIds) SYS.s.likedIds = {};
           }
         }
@@ -160,10 +169,12 @@
       // 专精五较专精一提升不足两成：R1=1.00, R2=1.045, R3=1.09, R4=1.135, R5=1.18
       var refMul = 1 + (Math.max(1, Math.min(5, w.refine || 1)) - 1) * 0.045;
       var plusMul = 1 + (w.plus || 0) * 0.06;
-      var baseMul = w.rarity === 5 ? 1.25 : 1.0;
+      var baseMul = w.rarity === 5 ? 1.28 : w.rarity >= 4.5 ? 1.16 : 1.0;
+      var critRate = 0.16 + (w.plus || 0) * 0.012 + (w.rarity >= 4.5 ? 0.06 : 0);
       return {
         weapon: w,
         dmgMul: baseMul * refMul * plusMul,
+        critRate: Math.min(0.65, critRate),
         powerScore: Math.round(5200 + (w.atk || 10) * 95 * refMul * plusMul + (SYS.s.gacha.goldCount * 120) + (SYS.s.stats.bossClears * 240))
       };
     },
@@ -176,8 +187,11 @@
     canEnterStage: function (stageId) {
       var st = SYS.getStage(stageId);
       if (!st) return { ok: true };
+      if (st.ticketCost && (SYS.s.items.abyss_ticket || 0) < st.ticketCost) {
+        return { ok: false, msg: '需要 ' + st.ticketCost + ' 张【深渊挑战券】！（可刷困难前线掉落或在杂货摊购买）' };
+      }
       if (SYS.s.fatigue < st.fatigueCost) {
-        return { ok: false, msg: '今日疲劳不足（需 ' + st.fatigueCost + '%），喝瓶蜜麦疲劳药再上吧！' };
+        return { ok: false, msg: '今日疲劳不足（需 ' + st.fatigueCost + '%），喝瓶蜜麦疲劳药或去层岩茶棚歇脚吧！' };
       }
       if (SYS.s.photo < st.photoCost) {
         return { ok: false, msg: '叶片光合不足（需 ' + st.photoCost + '%），点顶栏「☀ 光合」晒晒太阳！' };
@@ -188,9 +202,46 @@
     consumeStageCost: function (stageId) {
       var st = SYS.getStage(stageId);
       if (!st) return;
+      if (st.ticketCost) SYS.s.items.abyss_ticket = Math.max(0, (SYS.s.items.abyss_ticket || 0) - st.ticketCost);
       SYS.s.fatigue = Math.max(0, SYS.s.fatigue - st.fatigueCost);
       SYS.s.photo = Math.max(0, SYS.s.photo - st.photoCost);
       SYS.save();
+    },
+
+    /* 掉落封装粉装 / 滴血解封 / 拍卖行变现 */
+    grantRandomPink: function () {
+      var pool = VG.v11Data.pinkWeapons;
+      var pick = pool[Math.floor(Math.random() * pool.length)];
+      var item = Object.assign({ uid: 'pk_' + Date.now() + '_' + Math.floor(Math.random() * 999) }, pick);
+      SYS.s.sealedPinks.unshift(item);
+      VG.save && VG.save.unlock('pink_gear');
+      SYS.save();
+      return item;
+    },
+
+    unsealPink: function (uid) {
+      var idx = -1;
+      for (var i = 0; i < SYS.s.sealedPinks.length; i++) if (SYS.s.sealedPinks[i].uid === uid) idx = i;
+      if (idx < 0) return { ok: false, msg: '未找到该封装粉装' };
+      var it = SYS.s.sealedPinks.splice(idx, 1)[0];
+      SYS.s.weapons[it.id] = { id: it.id, name: it.name, rarity: 4.5, plus: 0, refine: 1, atk: it.atk, theme: it.theme };
+      SYS.s.equippedId = it.id;
+      SYS.save();
+      VG.audio && VG.audio.fanfare();
+      return { ok: true, msg: '滴血解封并已装备：' + it.name + '（已绑定，可前往铁砧强化！）' };
+    },
+
+    sellSealedPink: function (uid) {
+      var idx = -1;
+      for (var i = 0; i < SYS.s.sealedPinks.length; i++) if (SYS.s.sealedPinks[i].uid === uid) idx = i;
+      if (idx < 0) return { ok: false, msg: '未找到该封装粉装' };
+      var it = SYS.s.sealedPinks.splice(idx, 1)[0];
+      var gross = 1680, tax = Math.ceil(gross * 0.05), net = gross - tax;
+      SYS.s.coins += net;
+      SYS.s.stats.auctionEarned += net;
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      return { ok: true, msg: '封装粉装 ' + it.name + ' 被豪客秒拍！售 ' + gross + ' 金币（扣5%税 ' + tax + '），实收 ' + net + ' 金币！' };
     },
 
     getStage: function (stageId) {
@@ -366,7 +417,7 @@
     sellAuction: function (key, qty, toHawke) {
       var cfg = VG.v11Data.auctionPrices[key];
       if (!cfg) return { ok: false, msg: '无效物品' };
-      var isMat = key !== 'red_potion';
+      var isMat = key !== 'red_potion' && key !== 'abyss_ticket';
       var have = isMat ? (SYS.s.mats[key] || 0) : (SYS.s.items[key] || 0);
       if (have < qty) return { ok: false, msg: '持有数量不足' };
 

@@ -277,7 +277,7 @@
     ctx.stroke();
     ctx.fillStyle = 'rgba(210,255,240,.9)';
     ctx.font = 'bold 17px "Microsoft YaHei", sans-serif';
-    ctx.fillText('《' + M.game_title + '》1.1 三国首更 · 奥赫玛前线留念', 76, fy2 + 40);
+    ctx.fillText('《' + M.game_title + '》1.2 逐火地下城 · 多区域与深渊留念', 76, fy2 + 40);
     ctx.fillStyle = 'rgba(190,255,230,.62)';
     ctx.font = '15px "Microsoft YaHei", sans-serif';
     var d = new Date();
@@ -292,7 +292,7 @@
     ctx.fillText('免费同人作品 · 无任何充值入口 · 禁止商用', W / 2, fy2 + 178);
     ctx.fillStyle = 'rgba(160,220,205,.5)';
     ctx.font = '14px "Microsoft YaHei", sans-serif';
-    ctx.fillText(M.device_name + ' · 逐火地下城 1.1 · 三国首更完整版', W / 2, fy2 + 206);
+    ctx.fillText(M.device_name + ' · 逐火地下城 1.2 · 平安区与危险深渊', W / 2, fy2 + 206);
     ctx.textAlign = 'left';
 
     // 角标像素叶

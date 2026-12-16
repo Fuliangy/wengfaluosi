@@ -4,15 +4,14 @@
   var VG = (window.VG = window.VG || {});
 
   VG.v11Data = {
-    version: '1.1.5',
-    versionName: '1.1.5 三国烟火 · 彩蛋与手感升级',
+    version: '1.2',
+    versionName: '1.2 逐火地下城 · 多区域与打击感重做',
     updateNotes: [
-      '【新职业实装】第五席「冥镰使（极境演示：遐蝶）」开放，配像素/高清双立绘与骸骨巨龙冥火演示。',
-      '【专武局内全特效】五把五星专武均实装局内专属光效（黎明光柱 / 小伊卡飞马 / 星轨解析环 / 百界星门 / 骸骨龙翼）。',
-      '【战斗手感升级】新增连击 COMBO 计数、黑潮重甲头目 50% 血量二阶段狂暴与快捷喝红药。',
-      '【三国烟火彩蛋】新增「层岩茶棚歇脚」偶遇事件（玄金长袍茶客/荒崖冥镰使/空钱袋旅人）、拍卖行「擒奸霍克」与「3000 摩拉拓印新叶」。',
-      '【流星十连演出】逐火神兵祈愿新增流星划屏金紫光效，0.7% 出率、80/160 保底、专精五差距不足两成。',
-      '【奥赫玛完整闭环】工坊铁砧（+10 以上碎武）、奇美拉杂货摊、拍卖行（5% 税）与手写涂鸦「梦叶论坛」全面就绪。'
+      '【DNF 式平安区 × 危险地下城】全新世界地图！划分「溪畔安全林地 / 奥赫玛主城 / 层岩茶棚」平安区，与 4 大多房间危险地下城！',
+      '【全新像素美术与首领精灵】新增溪畔安全营地、奥赫玛前线废墟、黑潮深渊祭坛 3 张新场景，以及专属「裂甲重甲斧首领」精灵！',
+      '【深渊恶魔柱与封装粉装】开放「黑潮深渊裂隙」砸柱爆装玩法！高概率出粉色【黎明秘银】与【封装粉装】（未解封可挂拍卖行卖大钱，穿戴即滴血绑定）。',
+      '【打击手感全面重做】实装怪物浮空连招（击飞追击）、破招 COUNTER!（抬手打断 +1.35× 伤害）、暴击 CRIT!、伤害缓降白血条与地面弹跳掉落拾取！',
+      '【极境奥义（O 键）】连击蓄满 100% 怒气可触发高清立绘切入 + 全屏必杀技！'
     ],
     borderWarning: '您所在的区域暂不支持接引服务，请返回须弥、璃月、蒙德境内重试♪',
 
@@ -70,37 +69,87 @@
       { id: 'honey_fatigue', name: '蜜麦疲劳药', icon: '🍯', price: 180, desc: '立即恢复 35% 每日疲劳值，哀丽秘榭麦香特酿。' },
       { id: 'revive_coin', name: '逐火复活币', icon: '🪙', price: 150, desc: '高难首领战阵亡时原地满血再起，免去重开之苦。' },
       { id: 'protect_charm', name: '强化保护符', icon: '🛡', price: 480, desc: '奥赫玛铁砧 +10 以上强化失败时保护武器不碎（消耗 1 张）。' },
+      { id: 'abyss_ticket', name: '深渊挑战券', icon: '🎫', price: 320, desc: '开启【极境深渊 · 黑潮裂隙】恶魔柱的入场凭证，亦可刷困难本掉落。' },
       { id: 'blacktide_shard', name: '黑潮晶屑 ×5', icon: '💎', price: 220, qty: 5, matId: 'blacktide_shard', desc: '奥赫玛铁砧强化必备耗材，平民刷图大宗产出。' }
     ],
 
-    /* 三大出征关卡 */
+    /* 封装粉装库（未解封可挂拍卖行高价变现，解封穿戴即滴血绑定） */
+    pinkWeapons: [
+      { id: 'wp_dawn_greatsword', name: '【粉】裂地黎明重剑', atk: 21, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_rainbow_rod', name: '【粉】晨露虹彩法杖', atk: 20, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_star_rifle', name: '【粉】星轨炼金魔铳', atk: 21, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_gate_chime', name: '【粉】百界星辉铃', atk: 20, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_nether_scythe', name: '【粉】幽冥骨纹巨镰', atk: 22, rarity: 4.5, theme: '#ff94c8' }
+    ],
+
+    /* DNF 式世界地图：平安地区 × 危险地下城（多房间） */
     stages: [
       {
         id: 'forest_gather',
-        name: '安全林地 · 采药挖矿',
-        tag: '低危搬砖 · 安娜同款',
-        fatigueCost: 10,
-        photoCost: 6,
-        desc: '避开黑雾核心区，在林间采止血草熬红药、敲树根石缝挖黑潮晶屑，极低概率闪出粉色【黎明秘银】！',
+        zone: 'safe',
+        name: '哀丽秘榭 · 溪畔安全林地',
+        tag: '平安区 · 采药挖矿',
+        danger: '安全',
+        rooms: 1,
+        bg: 'safe_camp',
+        fatigueCost: 8,
+        photoCost: 5,
+        desc: '阳光温暖的林间溪畔平安区！无强攻黑潮，可安心采集止血草熬红药、敲树根石缝爆粉色【黎明秘银】。',
         rewards: '止血红药 / 黑潮晶屑 / 概率粉光【黎明秘银】'
       },
       {
+        id: 'dungeon_forest',
+        zone: 'danger',
+        name: '幽暗密林外围 · 巡逻道',
+        tag: '危险地下城 · 普通 · 2 房',
+        danger: '普通',
+        rooms: 2,
+        bg: 'forest',
+        fatigueCost: 10,
+        photoCost: 8,
+        desc: '【2 房间推进】清理密林外围黑潮巡逻群，打通光门迎战第二房精英小队，适合练手熟悉浮空连招与破招！',
+        rewards: '360~480 金币 + 5 晶屑 + 概率深渊挑战券'
+      },
+      {
         id: 'frontline',
-        name: '黑潮前线 · 通道清剿',
-        tag: '常规刷图 · 稳赚金币',
+        zone: 'danger',
+        name: '奥赫玛前线废墟 · 破城防线',
+        tag: '危险地下城 · 困难 · 3 房',
+        danger: '困难',
+        rooms: 3,
+        bg: 'frontline',
         fatigueCost: 15,
         photoCost: 10,
-        desc: '迎战两波 5 只黑潮侵蚀怪，稳定收获奥赫玛金币与黑潮晶屑，用来攒抽卡或冲铁砧。',
-        rewards: '420~560 奥赫玛金币 + 5~8 黑潮晶屑'
+        desc: '【3 房间推进】残破大理石城防！穿越前哨怪群与远程黑雾法阵，第 3 房击溃重甲先遣队，必掉深渊挑战券！',
+        rewards: '580~740 金币 + 8 晶屑 + 必掉深渊挑战券×1'
       },
       {
         id: 'boss_armored',
-        name: '前线演兵 · 黑潮重甲头目',
-        tag: '高难首领 · 四人军阵',
+        zone: 'danger',
+        name: '裂甲黑潮据点 · 四人演兵团本',
+        tag: '极危团本 · 2 房 · AI军阵',
+        danger: '极危',
+        rooms: 2,
+        bg: 'frontline',
+        bossBg: 'abyss',
         fatigueCost: 20,
         photoCost: 14,
-        desc: '老秦千岩军阵同款！系统配齐 3 名 AI 队友近距共鸣，支持「换防 / 补盾 / 集火」指令，斩杀重甲斧首领！',
-        rewards: '900~1200 奥赫玛金币 + 12 黑潮晶屑 + 高概率粉矿'
+        desc: '【2 房间团本】老秦千岩军阵同款！清完外围卫队后踏入深渊祭坛，与 3 名 AI 队友协同斩杀【裂甲重甲斧首领】！',
+        rewards: '1050~1350 金币 + 14 晶屑 + 高概率粉矿/封装粉装'
+      },
+      {
+        id: 'dungeon_abyss',
+        zone: 'danger',
+        name: '黑潮裂隙 · 极境深渊柱',
+        tag: '极危深渊 · 砸柱闪光爆装',
+        danger: '深渊',
+        rooms: 1,
+        bg: 'abyss',
+        fatigueCost: 18,
+        photoCost: 12,
+        ticketCost: 1,
+        desc: '【DNF 经典深渊柱】消耗 1 张深渊挑战券！轰碎紫黑深渊祭坛柱，击溃涌出的狂暴深渊守护者，必出冲天粉光/高爆率封装粉装！',
+        rewards: '极高概率【封装粉装】+ 粉色【黎明秘银】+ 海量晶屑金币'
       }
     ],
 
@@ -108,6 +157,7 @@
     auctionPrices: {
       red_potion: { name: '止血红药', base: 72, hawke: 30, unit: '瓶' },
       blacktide_shard: { name: '黑潮晶屑', base: 52, hawke: 20, unit: '枚' },
+      abyss_ticket: { name: '深渊挑战券', base: 360, hawke: 110, unit: '张' },
       dawn_mithril: { name: '粉色【黎明秘银】', base: 1850, hawke: 320, unit: '块' }
     },
 
