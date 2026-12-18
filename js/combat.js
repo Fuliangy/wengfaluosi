@@ -1381,6 +1381,20 @@
   }
 
   /* ---------------- 绘制 ---------------- */
+  function drawShadow(ctx, x, y, w) {
+    if (VG.game && typeof VG.game.shadow === 'function') {
+      VG.game.shadow(ctx, x, y, w);
+      return;
+    }
+    ctx.save();
+    ctx.globalAlpha = 0.36;
+    ctx.fillStyle = '#04070a';
+    ctx.beginPath();
+    ctx.ellipse(x, y, w, w * 0.34, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
   C.draw = function (ctx) {
     if (!C.P) return;
     var P = C.P;
@@ -1444,7 +1458,7 @@
     for (var nci2 = 0; nci2 < C.npcs.length; nci2++) {
       (function (npc) {
         items.push({ y: npc.y, fn: function () {
-          VG.game.shadow(ctx, npc.x, npc.y, 14);
+          drawShadow(ctx, npc.x, npc.y, 14);
           var near = Math.hypot(npc.x - P.x, npc.y - P.y) < 62;
           var nb = Math.sin(C.t * 3 + nci2) * 1.4;
           ctx.save();
@@ -1497,7 +1511,7 @@
     for (var ai3 = 0; ai3 < C.allies.length; ai3++) {
       (function (al) {
         items.push({ y: al.y, fn: function () {
-          VG.game.shadow(ctx, al.x, al.y, 13);
+          drawShadow(ctx, al.x, al.y, 13);
           var by = al.y + Math.sin(al.bob) * 1.5;
           ctx.save();
           ctx.fillStyle = al.color;
@@ -1859,7 +1873,7 @@
   function drawMonster(ctx, m) {
     if (!m.alive && m.dying <= 0) return;
     var airZ = m.z || 0;
-    VG.game.shadow(ctx, m.x, m.y, Math.max(10, (m.isBoss ? 32 : 24) - airZ * 0.2));
+    drawShadow(ctx, m.x, m.y, Math.max(10, (m.isBoss ? 32 : 24) - airZ * 0.2));
     var flash = m.flash > 0;
     ctx.save();
     if (!m.alive) ctx.globalAlpha = Math.max(0, m.dying / 0.7);
