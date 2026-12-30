@@ -62,11 +62,9 @@
       { id: 'w3_shard', name: '碎裂黑潮石', rarity: 3, coinsBack: 40 }
     ],
 
-    /* 奇美拉杂货摊商品 */
+    /* 奇美拉杂货摊商品（药水与复活币不通过商店获取，保持副本3次/存档10枚规则） */
     shopItems: [
-      { id: 'red_potion', name: '止血红药', icon: '🧪', price: 60, desc: '战斗中或战前补血（自动生效/回复生命），亦可在拍卖行流转。' },
       { id: 'honey_fatigue', name: '蜜麦疲劳药', icon: '🍯', price: 180, desc: '立即恢复 35% 每日疲劳值，哀丽秘榭麦香特酿。' },
-      { id: 'revive_coin', name: '逐火复活币', icon: '🪙', price: 150, desc: '高难首领战阵亡时原地满血再起，免去重开之苦。' },
       { id: 'protect_charm', name: '强化保护符', icon: '🛡', price: 480, desc: '奥赫玛铁砧 +10 以上强化失败时保护武器不碎（消耗 1 张）。' },
       { id: 'abyss_ticket', name: '深渊挑战券', icon: '🎫', price: 320, desc: '开启【极境深渊 · 黑潮裂隙】恶魔柱的入场凭证，亦可刷困难本掉落。' },
       { id: 'blacktide_shard', name: '黑潮晶屑 ×5', icon: '💎', price: 220, qty: 5, matId: 'blacktide_shard', desc: '奥赫玛铁砧强化必备耗材，平民刷图大宗产出。' }

@@ -24,12 +24,18 @@
     { id: 'town_stroll', name: '奥赫玛漫步 · 平安烟火' }
   ];
 
-  var DEFAULT_STATE = function () {
+    var DEFAULT_STATE = function () {
     return {
       seenNotice: false,
+      onboarded: false,       // 完成开场剧情->选职->新手副本->树屋 后设为 true
+      playerName: '旅人',
+      gender: 'male',         // male | female
+      classId: 'phainon',     // phainon | castorice
+      reviveCoins: 10,        // 每份新存档唯一发放 10 枚，暂无其他获取途径
+      reviveSeeded: true,     // 防止刷新/重入重复发放复活币
       photo: 100,
       fatigue: 100,
-      coins: 3600,          // 开局赠送 3600 奥赫玛金币，可直接体验一次十连 + 杂货摊/铁砧
+      coins: 1200,            // 初始少量盘缠，通关新手本立即奖 6000 金币（=20抽）
       mats: {
         blacktide_shard: 12,
         dawn_mithril: 0
@@ -37,7 +43,7 @@
       items: {
         red_potion: 3,
         honey_fatigue: 2,
-        revive_coin: 2,
+        revive_coin: 0,       // 旧字段停用，统一走 reviveCoins
         protect_charm: 1,
         abyss_ticket: 2
       },
@@ -45,9 +51,15 @@
       sealedPinks: [],
       /* 武器强化与专武库 */
       weapons: {
-        starter: { id: 'starter', name: '新手逐火武器', rarity: 3, plus: 0, refine: 1, atk: 10 }
+        starter: { id: 'starter', name: '新手铁制重剑', rarity: 3, plus: 0, refine: 1, atk: 12, classId: 'phainon' },
+        starter_cas: { id: 'starter_cas', name: '新手幽冥短镰', rarity: 3, plus: 0, refine: 1, atk: 13, classId: 'castorice' }
       },
       equippedId: 'starter',
+      /* 防具与饰品库（掉落可真实装备影响属性） */
+      armors: {
+        arm_cloth: { id: 'arm_cloth', name: '初行灰布斗篷', rarity: 3, def: 4, maxHp: 20, crit: 0, desc: '哀丽秘榭旅人的随身斗篷，虽简陋却能挡风。' }
+      },
+      equippedArmorId: 'arm_cloth',
       /* 神兵祈愿保底状态 */
       gacha: {
         targetId: 'w_phainon',
@@ -102,10 +114,21 @@
             SYS.s.gacha = Object.assign(base.gacha, o.gacha || {});
             SYS.s.stats = Object.assign(base.stats, o.stats || {});
             SYS.s.weapons = Object.assign(base.weapons, o.weapons || {});
+            SYS.s.armors = Object.assign(base.armors, o.armors || {});
             if (!Array.isArray(SYS.s.userPosts)) SYS.s.userPosts = [];
             if (!Array.isArray(SYS.s.sealedPinks)) SYS.s.sealedPinks = [];
             if (SYS.s.items.abyss_ticket == null) SYS.s.items.abyss_ticket = 2;
             if (!SYS.s.likedIds) SYS.s.likedIds = {};
+            // 一次性旧存档迁移：复活币严格只发一次（若旧档已有 reviveSeeded 则保留剩余数量！）
+            if (!o.reviveSeeded) {
+              SYS.s.reviveCoins = 10;
+              SYS.s.reviveSeeded = true;
+            }
+            // 老玩家若已通关过 Boss 或已持有高价值道具，视为已完成新手流程，无需重看开场
+            if (o.onboarded == null) {
+              var veteran = ((o.stats && o.stats.bossClears > 0) || (o.gacha && o.gacha.totalPulls > 0));
+              SYS.s.onboarded = !!veteran;
+            }
           }
         }
       } catch (e) { /* ignore */ }
@@ -161,8 +184,8 @@
     getEquipped: function () {
       var w = SYS.s.weapons[SYS.s.equippedId];
       if (!w) {
-        SYS.s.equippedId = 'starter';
-        w = SYS.s.weapons.starter;
+        SYS.s.equippedId = SYS.s.classId === 'castorice' && SYS.s.weapons.starter_cas ? 'starter_cas' : 'starter';
+        w = SYS.s.weapons[SYS.s.equippedId];
       }
       return w;
     },
@@ -372,10 +395,10 @@
       }
     },
 
-    /* 逐火神兵祈愿（0.7% 出率 / 80 小保底 / 160 大保底 / 专精五） */
+    /* 逐火神兵祈愿（1% 基础专武出率 / 80 保底 / 专精五） */
     pullGacha: function (count) {
       var cost = count * 300;
-      if (SYS.s.coins < cost) return { ok: false, msg: '奥赫玛金币不足（需 ' + cost + ' 金币，去刷图或卖材料攒攒吧）' };
+      if (SYS.s.coins < cost) return { ok: false, msg: '奥赫玛金币不足（需 ' + cost + ' 金币，通关任意完整副本可得 6000 金币）' };
       SYS.s.coins -= cost;
 
       var results = [];
@@ -386,10 +409,7 @@
       for (var i = 0; i < count; i++) {
         SYS.s.gacha.pity++;
         SYS.s.gacha.totalPulls++;
-        // 0.7% 基础概率，第 70 抽后微升，80 抽必出金
-        var rate = 0.007;
-        if (SYS.s.gacha.pity >= 70) rate = 0.007 + (SYS.s.gacha.pity - 69) * 0.06;
-        var isGold = SYS.s.gacha.pity >= 80 || Math.random() < rate;
+        var isGold = SYS.s.gacha.pity >= 80 || Math.random() < 0.01;
 
         if (isGold) {
           SYS.s.gacha.pity = 0;

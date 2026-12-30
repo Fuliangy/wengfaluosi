@@ -1,17 +1,28 @@
-/* 《翁法罗斯战记 2.0》纯 2D 横版卷轴动作引擎（X 左右移动 + 跳跃 + 分层视差 + 精灵关键帧 + 连招判定） */
+/* 《翁法罗斯战记 V2.2》双职业纯 2D 横版动作引擎
+ * 支持：负世剑士(双手重剑) + 冥镰使(遐蝶·幽冥巨镰+骸骨巨龙)
+ * 完整规则：3 次/整本药水限制、10 枚存档复活币、专武解锁奥义冷却(未拥有每本免费试用1次)、
+ *           3 大多房间副本均奖 6000 金币、防具/武器真实属性关联、分级光柱掉落
+ */
 (function () {
   'use strict';
   var VG = (window.VG = window.VG || {});
   var A2 = VG.v2assets;
   var D = VG.v2data;
+  var R = D.RULES;
   var W = D.VIEW_W, H = D.VIEW_H, GY = D.GROUND_Y;
 
   var E = (VG.v2 = {
     viewW: W,
-    mode: 'title',     // title | town | dungeon | clear | dead
+    mode: 'title',       // title | story_bg | town | dungeon | clear | dead
+    storyBgKey: 'bg_forest_far',
+    storyCyrene: false,
+    storyRipple: 0,
+    classId: 'phainon',
+    dungeonId: 'dungeon_forest',
+    dungeon: null,
     roomIdx: 0,
     room: null,
-    worldW: 1360,
+    worldW: 1460,
     camX: 0,
     camShakeT: 0,
     camShakeAmp: 0,
@@ -21,21 +32,27 @@
     paused: false,
     showDmgNums: true,
 
-    /* 玩家 */
+    /* 整本共享状态（跨房与复活严格继承，不刷新！） */
+    run: {
+      potionsLeft: R.POTIONS_PER_RUN,
+      trialUltUsed: false,
+      clearPaid: false
+    },
+
     P: null,
-    /* 输入 */
     keys: {},
     buf: { atk: 0, jump: 0, s1: 0, s2: 0, ult: 0, dash: 0 },
     tapLast: { left: 0, right: 0 },
     sprintDir: 0,
     jumpHeld: false,
 
-    /* 实体 */
     mobs: [],
     wavesTriggered: [],
     projs: [],
     slashes: [],
     wavesFx: [],
+    flowerZones: [],
+    ultFx: null,
     parts: [],
     texts: [],
     afters: [],
@@ -57,14 +74,71 @@
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
-  /** 根据真实屏幕长宽比动态拓展横向视野（消除超宽屏手机黑边！） */
   E.setViewWidth = function (w) {
     W = clamp(Math.round(w), 640, 860);
     E.viewW = W;
     D.VIEW_W = W;
   };
 
-  /** 检查正前方近距离是否贴脸有怪，防止重剑前跨穿模挥空 */
+  E.setClass = function (cid) {
+    E.classId = (cid === 'castorice') ? 'castorice' : 'phainon';
+    if (VG.v11 && VG.v11.s) {
+      VG.v11.s.classId = E.classId;
+      // 同步切换默认本职业武器（若当前未装备五星或对应武器）
+      var curW = VG.v11.s.weapons[VG.v11.s.equippedId];
+      if (!curW || (curW.classId && curW.classId !== E.classId)) {
+        var sigId = E.classId === 'castorice' ? 'w_castorice' : 'w_phainon';
+        var stId = E.classId === 'castorice' ? 'starter_cas' : 'starter';
+        if (VG.v11.s.weapons[sigId]) VG.v11.s.equippedId = sigId;
+        else if (VG.v11.s.weapons[stId]) VG.v11.s.equippedId = stId;
+      }
+      VG.v11.save();
+    }
+    if (VG.save) VG.save.classId = E.classId;
+  };
+
+  E.hasSigEquipped = function () {
+    if (!VG.v11 || !VG.v11.s) return false;
+    var needId = E.classId === 'castorice' ? 'w_castorice' : 'w_phainon';
+    return VG.v11.s.equippedId === needId && !!VG.v11.s.weapons[needId];
+  };
+
+  E.hasSigOwned = function () {
+    if (!VG.v11 || !VG.v11.s) return false;
+    var needId = E.classId === 'castorice' ? 'w_castorice' : 'w_phainon';
+    return !!VG.v11.s.weapons[needId];
+  };
+
+  /** 检查是否允许当前释放奥义 */
+  E.canCastUlt = function () {
+    if (!E.P || E.mode !== 'dungeon' || E.P.state === 'dead') return { ok: false, reason: '' };
+    if (E.hasSigEquipped()) {
+      if (E.P.ultCd > 0) return { ok: false, reason: '奥义冷却中（' + E.P.ultCd.toFixed(1) + 's）' };
+      if (E.P.rage < 100) return { ok: false, reason: '怒气未满（需 100%）' };
+      return { ok: true, trial: false };
+    }
+    // 未装备对应专武 -> 每整本仅可免费试用 1 次！
+    if (E.run.trialUltUsed) {
+      return { ok: false, reason: '本次副本奥义试用次数已耗尽！获取对应专属武器后，可解锁奥义冷却使用。' };
+    }
+    if (E.P.rage < 40) return { ok: false, reason: '蓄积 40% 怒气即可免费试用一次奥义！' };
+    return { ok: true, trial: true };
+  };
+
+  function getStats() {
+    var s = (VG.v11 && VG.v11.s) || {};
+    var wp = (s.weapons && s.weapons[s.equippedId]) || { atk: 12, plus: 0, refine: 1 };
+    var arm = (s.armors && s.armors[s.equippedArmorId]) || { def: 4, maxHp: 20, crit: 0 };
+    var refineMul = 1 + ((wp.refine || 1) - 1) * 0.045;
+    var plusAtk = (wp.plus || 0) * 3.2;
+    return {
+      atk: Math.round((20 + (wp.atk || 12) + plusAtk) * refineMul),
+      def: arm.def || 4,
+      maxHp: Math.round(150 + (arm.maxHp || 20) + (wp.plus || 0) * 3),
+      crit: Math.min(0.65, 0.16 + (arm.crit || 0))
+    };
+  }
+
   function frontBlocked(P, maxDist) {
     for (var i = 0; i < E.mobs.length; i++) {
       var m = E.mobs[i];
@@ -75,52 +149,45 @@
     return false;
   }
 
-  /* ---------------- 初始化环境浮尘/萤火 ---------------- */
-  function seedMotes(isTown) {
+  function seedMotes(theme) {
     E.motes = [];
-    var n = isTown ? 22 : 28;
+    var n = 26;
     for (var i = 0; i < n; i++) {
       E.motes.push({
-        x: Math.random() * W,
+        x: Math.random() * Math.max(640, W),
         y: Math.random() * (GY - 12),
         vx: rnd(-10, 12),
-        vy: isTown ? rnd(4, 12) : rnd(-6, 6),
+        vy: theme === 'town' ? rnd(4, 12) : rnd(-6, 6),
         ph: Math.random() * 6.28,
         sz: Math.random() < 0.3 ? 2 : 1,
-        col: isTown
-          ? (Math.random() < 0.45 ? '#ffd4e4' : '#ffe49e')
-          : (Math.random() < 0.6 ? '#7dffcf' : '#c99eff')
+        col: theme === 'town' ? (Math.random() < 0.45 ? '#ffd4e4' : '#ffe49e')
+           : theme === 'pink' ? '#ffb8dc'
+           : (Math.random() < 0.6 ? '#7dffcf' : '#c99eff')
       });
     }
   }
 
   function makePlayer(spawnX) {
+    var st = getStats();
     return {
-      x: spawnX || 160,
-      y: GY,
-      vx: 0, vy: 0,
-      facing: 1,
-      grounded: true,
-      coyote: 0,
-      dropTimer: 0,
-      hp: 150, maxHp: 150,
-      rage: 0,
-      state: 'idle',     // idle | walk | run | jump | fall | atk1 | atk2 | atk3 | air_atk | plunge | skill1 | skill2 | ult | dash | hurt | airborne | down | getup | dead
-      stateT: 0,
-      stepT: 0,
-      stepHalf: 0,
-      squash: 0,
-      invul: 0,
-      flash: 0,
-      atkHitIds: {},
-      atkDidActive: false,
-      atkWaveFired: false,
-      cd1: 0, cd2: 0, cdDash: 0,
-      dashDir: 1,
-      plungeHit: false,
-      comboWin: 0,
-      lastRoomHp: 150,
-      hw: 18, hh: 76
+      x: spawnX || 160, y: GY, vx: 0, vy: 0, facing: 1,
+      grounded: true, coyote: 0, dropTimer: 0,
+      hp: st.maxHp, maxHp: st.maxHp, rage: 0,
+      state: 'idle', stateT: 0, stepT: 0, stepHalf: 0,
+      squash: 0, invul: 0, flash: 0,
+      atkHitIds: {}, atkDidActive: false, atkWaveFired: false,
+      cd1: 0, cd2: 0, cdDash: 0, ultCd: 0,
+      dashDir: 1, plungeHit: false,
+      _holdDirT: 0, hw: 18, hh: 76
+    };
+  }
+
+  function sheets() {
+    var cas = E.classId === 'castorice';
+    return {
+      move: cas ? 'cas_move' : 'hero_move',
+      atk:  cas ? 'cas_atk'  : 'hero_atk',
+      hit:  cas ? 'cas_hit'  : 'hero_hit'
     };
   }
 
@@ -129,86 +196,87 @@
     E.mode = 'title';
     E.worldW = D.town.width;
     E.camX = 0;
-    E.P = makePlayer(320);
-    E.P.facing = 1;
-    E.mobs = []; E.projs = []; E.loots = []; E.slashes = []; E.parts = []; E.texts = []; E.afters = []; E.wavesFx = [];
-    E.activeDialog = null;
-    E.portalOpen = true;
-    seedMotes(true);
+    E.P = makePlayer(300);
+    E.mobs = []; E.projs = []; E.loots = []; E.slashes = []; E.parts = []; E.texts = []; E.afters = []; E.wavesFx = []; E.flowerZones = []; E.ultFx = null;
+    E.activeDialog = null; E.portalOpen = true;
+    seedMotes('town');
+    notify();
+  };
+
+  E.showStoryBackdrop = function (bgKey, showCyrene, ripple) {
+    E.mode = 'story_bg';
+    E.storyBgKey = bgKey || 'bg_forest_far';
+    E.storyCyrene = !!showCyrene;
+    E.storyRipple = ripple || 0;
+    E.camX = 0;
+    seedMotes(bgKey === 'bg_treehouse' ? 'pink' : 'forest');
     notify();
   };
 
   E.enterTown = function () {
     E.mode = 'town';
     E.room = null;
+    E.dungeon = null;
     E.worldW = D.town.width;
     E.P = makePlayer(D.town.spawnX);
-    if (VG.v11 && VG.v11.s) {
-      var bonus = VG.v11.getCombatBonus();
-      E.P.maxHp = Math.round(150 + (bonus.atkBonus || 0) * 1.2);
-      E.P.hp = E.P.maxHp;
-    }
     E.camX = 0;
-    E.mobs = []; E.projs = []; E.loots = []; E.slashes = []; E.parts = []; E.texts = []; E.afters = []; E.wavesFx = [];
-    E.portalOpen = true;
-    E.activeDialog = null;
-    E.nearNpc = null;
-    E.roomFade = 0.45;
-    E.paused = false;
-    seedMotes(true);
+    E.mobs = []; E.projs = []; E.loots = []; E.slashes = []; E.parts = []; E.texts = []; E.afters = []; E.wavesFx = []; E.flowerZones = []; E.ultFx = null;
+    E.portalOpen = true; E.activeDialog = null; E.nearNpc = null;
+    E.roomFade = 0.42; E.paused = false;
+    seedMotes('town');
     if (VG.sfx) VG.sfx.portal();
     notify();
   };
 
-  E.startForest = function (roomIndex) {
+  E.startDungeon = function (dungeonId, roomIndex) {
+    var dCfg = D.dungeons[dungeonId] || D.dungeons.dungeon_forest;
     if (roomIndex == null) roomIndex = 0;
+
     if (roomIndex === 0) {
-      // 扣除少量疲劳值（安全容错：即使疲劳不足也提示但不死锁试玩）
-      if (VG.v11 && VG.v11.s) {
-        if ((VG.v11.s.fatigue || 0) >= 8) {
-          VG.v11.s.fatigue = Math.max(0, VG.v11.s.fatigue - 8);
-          VG.v11.save();
-        }
-      }
+      // 完整新开一个副本 -> 重置整本共享药水(3次) / 免费奥义试用(1次) / 通关结算锁
+      E.run = {
+        potionsLeft: R.POTIONS_PER_RUN,
+        trialUltUsed: false,
+        clearPaid: false
+      };
       E.combo = 0; E.comboT = 0; E.maxCombo = 0; E.killsTotal = 0;
-      E.clearStats = { coins: 0, shards: 0, potions: 0, mithril: 0, pink: null, time: 0 };
-      E.P = makePlayer(110);
-      if (VG.v11) {
-        var b = VG.v11.getCombatBonus();
-        E.P.maxHp = Math.round(150 + (b.atkBonus || 0) * 1.2);
-        E.P.hp = E.P.maxHp;
+      E.clearStats = { coins: 0, shards: 0, mithril: 0, gears: [], time: 0, isTutorial: !!dCfg.isTutorial };
+      E.P = makePlayer(105);
+      // 扣除少量日常疲劳（不卡死）
+      if (VG.v11 && VG.v11.s && !dCfg.isTutorial) {
+        VG.v11.s.fatigue = Math.max(0, (VG.v11.s.fatigue || 0) - 8);
+        VG.v11.save();
       }
     } else {
+      // 切房：严格继承 potionsLeft、trialUltUsed、rage、ultCd 与部分回血！
       var oldHp = E.P ? E.P.hp : 150;
-      var oldMax = E.P ? E.P.maxHp : 150;
       var oldRage = E.P ? E.P.rage : 0;
-      E.P = makePlayer(105);
-      E.P.maxHp = oldMax;
-      E.P.hp = Math.min(oldMax, oldHp + Math.round(oldMax * 0.22));
+      var oldUltCd = E.P ? E.P.ultCd : 0;
+      E.P = makePlayer(100);
+      E.P.hp = Math.min(E.P.maxHp, oldHp + Math.round(E.P.maxHp * 0.22));
       E.P.rage = oldRage;
+      E.P.ultCd = oldUltCd;
     }
 
     E.mode = 'dungeon';
+    E.dungeonId = dCfg.id;
+    E.dungeon = dCfg;
     E.roomIdx = roomIndex;
-    E.room = D.forestRooms[roomIndex];
+    E.room = dCfg.rooms[roomIndex];
     E.worldW = E.room.width;
     E.camX = 0;
     E.mobs = [];
     E.wavesTriggered = E.room.waves.map(function () { return false; });
-    E.projs = []; E.slashes = []; E.wavesFx = []; E.parts = []; E.texts = []; E.afters = []; E.loots = [];
-    E.portalOpen = false;
-    E.portalAnim = 0;
-    E.roomFade = 0.5;
-    E.activeDialog = null;
-    E.nearNpc = null;
-    E.paused = false;
-    seedMotes(false);
-
-    // 预生成第一波怪物在视野右侧不远处，开局即有画面层次
+    E.projs = []; E.slashes = []; E.wavesFx = []; E.flowerZones = []; E.ultFx = null;
+    E.parts = []; E.texts = []; E.afters = []; E.loots = [];
+    E.portalOpen = false; E.portalAnim = 0; E.roomFade = 0.45; E.activeDialog = null; E.nearNpc = null; E.paused = false;
+    seedMotes('forest');
     triggerWave(0);
     if (VG.sfx) VG.sfx.portal();
     notify();
   };
+
+  E.startForest = function (roomIndex) { E.startDungeon('dungeon_forest', roomIndex || 0); };
 
   function triggerWave(idx) {
     if (!E.room || E.wavesTriggered[idx]) return;
@@ -217,52 +285,26 @@
     for (var i = 0; i < w.mobs.length; i++) {
       var md = w.mobs[i];
       var def = D.mobDefs[md.type];
-      var mob = {
+      var sc = md.hpScale || 1.0;
+      var hp = Math.round(def.hp * sc);
+      E.mobs.push({
         id: Math.random().toString(36).slice(2, 9),
-        type: md.type,
-        def: def,
-        name: md.name || def.name,
-        x: md.x, y: GY,
-        vx: 0, vy: 0,
-        facing: -1,
-        hp: def.hp, maxHp: def.hp, hpTrail: def.hp,
-        armor: def.armor || 0, maxArmor: def.armor || 0, brokenT: 0,
-        state: 'idle', // idle | move | wind | atk | rec | hurt | airborne | down | getup | die
-        stateT: 0,
-        atkCd: rnd(0.5, 1.1),
-        atkMode: 'cleave', // elite: cleave | charge
-        didHit: false,
-        flash: 0,
-        hitShake: 0,
-        grounded: true,
-        dyingT: 0,
-        alive: true,
-        squash: 0,
-        animT: Math.random() * 6
-      };
-      E.mobs.push(mob);
-      spawnBurst(mob.x, mob.y - 34, 8, '#a06aff', 70);
+        type: md.type, def: def, name: md.name || def.name,
+        x: md.x, y: GY, vx: 0, vy: 0, facing: -1,
+        hp: hp, maxHp: hp, hpTrail: hp,
+        armor: def.armor ? Math.round(def.armor * sc) : 0,
+        maxArmor: def.armor ? Math.round(def.armor * sc) : 0,
+        brokenT: 0, slowT: 0,
+        state: 'idle', stateT: 0, atkCd: rnd(0.55, 1.15), atkMode: 'cleave',
+        didHit: false, flash: 0, hitShake: 0, grounded: true, dyingT: 0, alive: true, animT: Math.random() * 6
+      });
+      spawnBurst(md.x, GY - 34, 8, '#a06aff', 70);
     }
   }
 
-  function notify() {
-    if (E.onStateChange) E.onStateChange(E.mode);
-  }
+  function notify() { if (E.onStateChange) E.onStateChange(E.mode); }
 
-  /* ---------------- 玩家攻击与伤害计算 ---------------- */
-  function getPlayerAtkBase() {
-    var bonus = (VG.v11 && VG.v11.getCombatBonus) ? VG.v11.getCombatBonus() : { dmgMul: 1, critRate: 0.16, atkBonus: 0 };
-    return {
-      atk: 26 + (bonus.atkBonus || 0) * 0.85,
-      mul: bonus.dmgMul || 1,
-      crit: bonus.critRate || 0.18
-    };
-  }
-
-  function hasSigWeapon() {
-    return VG.v11 && VG.v11.canUseUltimate ? VG.v11.canUseUltimate('phainon') : false;
-  }
-
+  /* ---------------- 战斗与掉落 ---------------- */
   function addShake(amp, dur) {
     E.camShakeAmp = Math.max(E.camShakeAmp, amp);
     E.camShakeT = Math.max(E.camShakeT, dur);
@@ -275,146 +317,107 @@
 
   function spawnBurst(x, y, n, col, spd, grav) {
     for (var i = 0; i < n; i++) {
-      var ang = Math.random() * Math.PI * 2;
-      var sp = rnd(spd * 0.35, spd);
+      var ang = Math.random() * Math.PI * 2, sp = rnd(spd * 0.35, spd);
       E.parts.push({
-        x: x, y: y,
-        vx: Math.cos(ang) * sp,
-        vy: Math.sin(ang) * sp - rnd(10, 45),
-        grav: grav != null ? grav : 280,
-        col: col,
-        sz: Math.random() < 0.35 ? 3 : 2,
-        t: 0, life: rnd(0.24, 0.56)
+        x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - rnd(10, 45),
+        grav: grav != null ? grav : 280, col: col, sz: Math.random() < 0.35 ? 3 : 2, t: 0, life: rnd(0.24, 0.56)
       });
     }
   }
 
   function spawnSlashSpark(x, y, dir, col, n) {
     for (var i = 0; i < n; i++) {
-      var ang = (dir > 0 ? 0 : Math.PI) + rnd(-0.85, 0.85);
-      var sp = rnd(80, 220);
+      var ang = (dir > 0 ? 0 : Math.PI) + rnd(-0.85, 0.85), sp = rnd(80, 220);
       E.parts.push({
-        x: x, y: y,
-        vx: Math.cos(ang) * sp,
-        vy: Math.sin(ang) * sp - 20,
-        grav: 180,
-        col: i % 3 === 0 ? '#ffffff' : col,
-        sz: i % 2 === 0 ? 3 : 2,
-        t: 0, life: rnd(0.14, 0.30)
+        x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 20,
+        grav: 180, col: i % 3 === 0 ? '#ffffff' : col, sz: i % 2 === 0 ? 3 : 2, t: 0, life: rnd(0.14, 0.3)
       });
     }
   }
 
   function addSlashArc(x, y, facing, kind, color) {
-    E.slashes.push({ x: x, y: y, facing: facing, kind: kind, col: color || '#ffd97a', t: 0, life: kind === 'slam' ? 0.30 : 0.24 });
+    E.slashes.push({ x: x, y: y, facing: facing, kind: kind, col: color, t: 0, life: kind === 'slam' ? 0.30 : 0.24 });
   }
 
   function checkMeleeHit(box, opts) {
-    var P = E.P;
-    var base = getPlayerAtkBase();
-    var hitCount = 0;
+    var P = E.P, st = getStats(), hits = 0;
     for (var i = 0; i < E.mobs.length; i++) {
       var m = E.mobs[i];
       if (!m.alive || opts.hitSet[m.id]) continue;
-      // 怪物矩形框
-      var mx0 = m.x - m.def.hw, mx1 = m.x + m.def.hw;
-      var my0 = m.y - m.def.hh, my1 = m.y;
-      if (box.x1 >= mx0 && box.x0 <= mx1 && box.y1 >= my0 && box.y0 <= my1) {
+      if (box.x1 >= m.x - m.def.hw && box.x0 <= m.x + m.def.hw && box.y1 >= m.y - m.def.hh && box.y0 <= m.y) {
         opts.hitSet[m.id] = true;
-        hitCount++;
-        applyHitToMob(m, base, opts);
+        hits++;
+        applyHitToMob(m, st, opts);
       }
     }
-    if (hitCount > 0) {
-      P.rage = Math.min(100, P.rage + hitCount * (opts.rageGain || 6));
-      if (VG.sfx) VG.sfx.hitSlash(opts.isCounterHit ? 4 : (opts.heavy ? 3 : 1));
+    if (hits > 0) {
+      P.rage = Math.min(100, P.rage + hits * (opts.rageGain != null ? opts.rageGain : 7));
+      if (VG.sfx) VG.sfx.hitSlash(opts.heavy ? 3 : 1);
       E.hitstop = Math.max(E.hitstop, opts.hitstop || 0.048);
-      addShake(opts.shake || 2.5, opts.shakeDur || 0.11);
+      addShake(opts.shake || 2.4, opts.shakeDur || 0.11);
+      if (opts.leech && P.hp < P.maxHp) {
+        P.hp = Math.min(P.maxHp, P.hp + opts.leech);
+        spawnText(P.x, P.y - 78, '+' + opts.leech, '#c89eff', 0.85, 0.55);
+      }
     }
-    return hitCount;
+    return hits;
   }
 
-  function applyHitToMob(m, base, opts) {
+  function applyHitToMob(m, st, opts) {
     var P = E.P;
     var isCounter = (m.state === 'wind' || m.state === 'atk');
-    var isAirJuggle = !m.grounded;
-    var isDownHit = (m.state === 'down');
-    var mul = base.mul * (opts.dmgMul || 1.0);
+    var isAir = !m.grounded;
+    var mul = opts.dmgMul || 1.0;
     if (isCounter) mul *= 1.28;
-    if (isAirJuggle) mul *= 1.15;
+    if (isAir) mul *= 1.15;
     if (m.brokenT > 0) mul *= 1.3;
-    var isCrit = Math.random() < base.crit || (isCounter && Math.random() < 0.45);
+    var isCrit = Math.random() < st.crit || (isCounter && Math.random() < 0.4);
     if (isCrit) mul *= 1.5;
 
-    var dmg = Math.max(1, Math.round(base.atk * mul * rnd(0.94, 1.06)));
+    var dmg = Math.max(1, Math.round(st.atk * mul * rnd(0.94, 1.06)));
     m.hp = Math.max(0, m.hp - dmg);
-    m.flash = 0.075;
-    m.hitShake = 0.12;
+    m.flash = 0.075; m.hitShake = 0.12;
     m.facing = P.x < m.x ? -1 : 1;
+    if (opts.slowT) m.slowT = Math.max(m.slowT, opts.slowT);
 
-    E.combo++;
-    E.comboT = 3.0;
+    E.combo++; E.comboT = 3.0;
     if (E.combo > E.maxCombo) E.maxCombo = E.combo;
 
     var dir = P.x <= m.x ? 1 : -1;
-    var hitX = m.x - dir * 6;
-    var hitY = m.y - m.def.hh * 0.56;
-    spawnSlashSpark(hitX, hitY, dir, isCounter ? '#ff8ca8' : '#ffd97a', opts.heavy ? 12 : 7);
+    var col = E.classId === 'castorice' ? '#d094ff' : '#ffd97a';
+    spawnSlashSpark(m.x - dir * 6, m.y - m.def.hh * 0.56, dir, isCounter ? '#ff8ca8' : col, opts.heavy ? 12 : 7);
 
-    // 霸体判定
     var armored = m.armor > 0 && m.brokenT <= 0;
     if (armored) {
-      var aDmg = (opts.armorDmg || 22) * (isCounter ? 1.5 : 1.0);
-      m.armor = Math.max(0, m.armor - aDmg);
+      m.armor = Math.max(0, m.armor - (opts.armorDmg || 22) * (isCounter ? 1.5 : 1));
       if (m.armor <= 0) {
-        m.brokenT = 4.2;
-        armored = false;
+        m.brokenT = 4.2; armored = false;
         spawnText(m.x, m.y - m.def.hh - 14, '破甲！BREAK', '#7df0ff', 1.25, 0.95);
         spawnBurst(m.x, m.y - m.def.hh * 0.5, 18, '#ffd97a', 150);
         if (VG.sfx) VG.sfx.armorBreak();
-        E.hitstop = Math.max(E.hitstop, 0.11);
-        addShake(5.5, 0.22);
+        E.hitstop = Math.max(E.hitstop, 0.11); addShake(5.5, 0.22);
       } else {
         if (VG.sfx) VG.sfx.armorClang();
       }
     }
 
     if (isCounter) spawnText(m.x, m.y - m.def.hh - 2, '破招!', '#ff98b8', 0.95, 0.72);
-    else if (isAirJuggle) spawnText(m.x, m.y - m.def.hh - 2, '凌空!', '#98ffe0', 0.85, 0.62);
-    else if (isDownHit) spawnText(m.x, m.y - m.def.hh - 2, '追击', '#ffe69a', 0.8, 0.55);
+    else if (isAir) spawnText(m.x, m.y - m.def.hh - 2, '凌空!', '#98ffe0', 0.85, 0.62);
 
-    spawnText(
-      hitX, hitY - 12,
-      dmg + (isCrit ? '!' : ''),
-      isCrit ? '#ffd95e' : (isCounter ? '#ff9bb4' : '#ffffff'),
-      isCrit ? 1.22 : (opts.heavy ? 1.05 : 0.9),
-      0.72
-    );
+    spawnText(m.x - dir * 6, m.y - m.def.hh * 0.56 - 12, dmg + (isCrit ? '!' : ''), isCrit ? '#ffd95e' : '#ffffff', isCrit ? 1.2 : 0.95, 0.72);
 
-    if (m.hp <= 0) {
-      killMob(m, dir);
-      return;
-    }
+    if (m.hp <= 0) { killMob(m, dir); return; }
 
-    // 击退 / 浮空 / 硬直
     if (!armored) {
       var kr = m.def.knockResist || 1.0;
-      m.vx = dir * (opts.knockX || 85) * kr;
+      m.vx = dir * (opts.knockX || 82) * kr;
       if (opts.launchY) {
         m.vy = opts.launchY * Math.max(0.75, kr);
-        m.grounded = false;
-        m.state = 'airborne';
-        m.stateT = 0;
-        m.didHit = false;
+        m.grounded = false; m.state = 'airborne'; m.stateT = 0; m.didHit = false;
       } else if (!m.grounded) {
-        // 空中追击小幅托起！
-        m.vy = Math.min(m.vy, -145);
-        m.state = 'airborne';
-        m.stateT = 0;
+        m.vy = Math.min(m.vy, -145); m.state = 'airborne'; m.stateT = 0;
       } else if (m.state !== 'down') {
-        m.state = 'hurt';
-        m.stateT = 0;
-        m.didHit = false;
+        m.state = 'hurt'; m.stateT = 0; m.didHit = false;
       }
     } else {
       m.vx = dir * 18;
@@ -422,57 +425,49 @@
   }
 
   function killMob(m, dir) {
-    m.alive = false;
-    m.state = 'die';
-    m.dyingT = 0.55;
-    m.vx = dir * 130;
-    m.vy = -170;
-    m.grounded = false;
+    m.alive = false; m.state = 'die'; m.dyingT = 0.55;
+    m.vx = dir * 130; m.vy = -170; m.grounded = false;
     E.killsTotal++;
     spawnBurst(m.x, m.y - 32, 16, '#9f60ea', 135);
-    spawnBurst(m.x, m.y - 32, 8, '#ffd97a', 90);
     if (VG.sfx) VG.sfx.enemyDie();
 
-    // 掉宝（金币 / 晶屑 / 红药 / 精英必掉丰厚奖励 + 概率粉光秘银）
+    // 掉落体系（分色光柱：蓝/紫/粉秘银/封装粉装，真实可拾取装备）
     if (m.def.isElite) {
-      E.slowmoT = 0.55;
-      addShake(6.5, 0.30);
-      spawnLoot(m.x - 16, m.y - 24, 'coins', '金币 +380', '#ffd95e', 380);
-      spawnLoot(m.x + 12, m.y - 28, 'shard', '黑潮晶屑 ×4', '#c59cff', 4);
-      spawnLoot(m.x, m.y - 34, 'potion', '止血红药 ×1', '#ff809a', 1);
-      if (Math.random() < 0.45) {
-        spawnLoot(m.x + 26, m.y - 36, 'mithril', '【粉】黎明秘银', '#ff9ad6', 1, true);
+      E.slowmoT = 0.5; addShake(6, 0.28);
+      spawnLoot(m.x - 16, m.y - 24, 'shard', '黑潮晶屑 ×4', '#c59cff', 4, 'purple');
+      var isAbyss = E.dungeonId === 'dungeon_abyss';
+      var isHard = E.dungeonId === 'frontline' || isAbyss;
+      if (Math.random() < (isAbyss ? 0.85 : isHard ? 0.55 : 0.38)) {
+        spawnLoot(m.x + 14, m.y - 32, 'mithril', '【粉】黎明秘银', '#ff9ad6', 1, 'pink');
+      }
+      // 概率掉落可穿戴防具（优先按副本难度！）
+      var armorChance = isAbyss ? 0.85 : (isHard ? 0.65 : 0.50);
+      if (Math.random() < armorChance) {
+        var pool = D.armorPool.filter(function (a) { return isAbyss ? a.rarity >= 4 : (isHard ? a.rarity >= 4 : a.rarity <= 4.5); });
+        var pick = pool[Math.floor(Math.random() * pool.length)] || D.armorPool[2];
+        spawnLoot(m.x + 32, m.y - 36, 'armor', pick.name, pick.rarity >= 4.5 ? '#ff9ad6' : '#a88eff', pick, pick.rarity >= 4.5 ? 'pink' : 'purple');
       }
     } else {
-      var coinVal = m.type === 'caster' ? 68 : 52;
-      spawnLoot(m.x, m.y - 22, 'coins', '+' + coinVal, '#ffd95e', coinVal);
-      if (Math.random() < 0.36) spawnLoot(m.x + 10, m.y - 26, 'shard', '晶屑', '#c59cff', 1);
-      if (Math.random() < 0.16) spawnLoot(m.x - 10, m.y - 24, 'potion', '红药', '#ff809a', 1);
+      if (Math.random() < 0.42) spawnLoot(m.x, m.y - 22, 'shard', '黑潮晶屑', '#c59cff', 1, 'blue');
     }
   }
 
-  function spawnLoot(x, y, kind, label, col, val, pinkBeam) {
+  function spawnLoot(x, y, kind, label, col, val, beam) {
     E.loots.push({
-      x: x, y: y, vx: rnd(-55, 55), vy: rnd(-210, -140),
-      kind: kind, label: label, col: col, val: val,
-      pinkBeam: !!pinkBeam,
-      life: 30, bob: Math.random() * 6
+      x: x, y: y, vx: rnd(-50, 50), vy: rnd(-205, -135),
+      kind: kind, label: label, col: col, val: val, beam: beam || 'blue', life: 30, bob: Math.random() * 6
     });
   }
 
-  /* ---------------- 输入接口（键盘 + 触屏共用） ---------------- */
+  /* ---------------- 输入 / 药水(限3次) / 复活币(10枚限次) ---------------- */
   E.setKey = function (name, down) {
     if (name === 'left' || name === 'right') {
       if (down && !E.keys[name]) {
         var now = performance.now();
-        if (now - E.tapLast[name] < 270) {
-          E.sprintDir = name === 'left' ? -1 : 1;
-        }
+        if (now - E.tapLast[name] < 270) E.sprintDir = name === 'left' ? -1 : 1;
         E.tapLast[name] = now;
       }
-      if (!down && E.sprintDir === (name === 'left' ? -1 : 1)) {
-        E.sprintDir = 0;
-      }
+      if (!down && E.sprintDir === (name === 'left' ? -1 : 1)) E.sprintDir = 0;
     }
     if (name === 'jump') {
       if (down && !E.keys.jump) E.buf.jump = 0.14;
@@ -488,22 +483,21 @@
     E.keys[name] = down;
   };
 
-  E.clearInputs = function () {
-    E.keys = {};
-    E.jumpHeld = false;
-    E.sprintDir = 0;
-  };
+  E.clearInputs = function () { E.keys = {}; E.jumpHeld = false; E.sprintDir = 0; };
 
+  /* 每完整副本严格限 3 次药水（跨房/复活均不刷新！） */
   E.drinkPotion = function () {
     if (E.mode !== 'dungeon' || !E.P || E.P.state === 'dead') return false;
-    if (!VG.v11 || (VG.v11.s.items.red_potion || 0) <= 0) {
-      if (VG.ui) VG.ui.toast('止血红药用完了，回奥赫玛找奇美拉摊主购买', 1800, 'pink');
+    if (E.run.potionsLeft <= 0) {
+      if (VG.ui) VG.ui.toast('本次副本药水次数已耗尽（3/3）', 1900, 'pink');
       return false;
     }
-    if (E.P.hp >= E.P.maxHp) return false;
-    VG.v11.s.items.red_potion--;
-    VG.v11.save();
-    var heal = Math.round(E.P.maxHp * 0.45);
+    if (E.P.hp >= E.P.maxHp) {
+      if (VG.ui) VG.ui.toast('当前生命已满', 1100);
+      return false;
+    }
+    E.run.potionsLeft--;
+    var heal = Math.round(E.P.maxHp * 0.48);
     E.P.hp = Math.min(E.P.maxHp, E.P.hp + heal);
     spawnText(E.P.x, E.P.y - 84, '+' + heal, '#78ffbe', 1.15, 0.85);
     spawnBurst(E.P.x, E.P.y - 40, 10, '#78ffbe', 90);
@@ -511,78 +505,85 @@
     return true;
   };
 
-  E.useFatiguePotion = function () {
-    if (!VG.v11) return false;
-    var ok = VG.v11.useItem('honey_fatigue');
-    if (ok && VG.sfx) VG.sfx.portal();
-    return ok;
-  };
-
+  /* 复活币：存档级仅 10 枚，扣除立即存档，保留已消耗的药水与免费奥义次数！ */
   E.revive = function () {
-    if (!E.P || E.mode !== 'dead') return;
-    if (VG.v11 && (VG.v11.s.items.revive_coin || 0) > 0) {
-      VG.v11.s.items.revive_coin--;
-      VG.v11.save();
-      E.mode = 'dungeon';
-      E.P.hp = E.P.maxHp;
-      E.P.state = 'getup';
-      E.P.stateT = 0;
-      E.P.invul = 2.0;
-      spawnBurst(E.P.x, E.P.y - 40, 22, '#ffd97a', 150);
-      if (VG.sfx) VG.sfx.clear();
-      notify();
-    } else {
-      E.enterTown();
+    if (!E.P || E.mode !== 'dead') return false;
+    var left = (VG.v11 && VG.v11.s.reviveCoins) || 0;
+    if (left <= 0) {
+      if (VG.ui) VG.ui.toast('复活币已耗尽，请重新挑战或返回奥赫玛', 2200, 'pink');
+      return false;
     }
+    VG.v11.s.reviveCoins = left - 1;
+    VG.v11.save();
+    E.mode = 'dungeon';
+    E.P.hp = Math.round(E.P.maxHp * 0.72);
+    E.P.state = 'getup'; E.P.stateT = 0; E.P.invul = 2.3;
+    spawnBurst(E.P.x, E.P.y - 40, 22, '#ffd97a', 150);
+    if (VG.sfx) VG.sfx.clear();
+    notify();
+    return true;
   };
 
-  /* ---------------- 动作触发 helper ---------------- */
+  /* ---------------- 动作触发 ---------------- */
   function startAttack(name) {
     var P = E.P;
-    P.state = name;
-    P.stateT = 0;
-    P.atkHitIds = {};
-    P.atkDidActive = false;
-    P.atkWaveFired = false;
-    P.plungeHit = false;
+    var cas = E.classId === 'castorice';
+    P.state = name; P.stateT = 0; P.atkHitIds = {}; P.atkDidActive = false; P.atkWaveFired = false; P.plungeHit = false;
     if (E.keys.left) P.facing = -1;
     else if (E.keys.right) P.facing = 1;
-    if (name === 'atk1' && VG.sfx) VG.sfx.swingHeavy(1.0);
-    if (name === 'atk2' && VG.sfx) VG.sfx.swingHeavy(1.14);
-    if (name === 'atk3' && VG.sfx) VG.sfx.swingHeavy(0.84);
-    if (name === 'air_atk' && VG.sfx) VG.sfx.swingHeavy(1.1);
+
+    if (name === 'atk1' && VG.sfx) VG.sfx.swingHeavy(cas ? 1.18 : 1.0);
+    if (name === 'atk2' && VG.sfx) VG.sfx.swingHeavy(cas ? 1.32 : 1.14);
+    if (name === 'atk3' && VG.sfx) VG.sfx.swingHeavy(cas ? 0.96 : 0.84);
+    if (name === 'air_atk' && VG.sfx) VG.sfx.swingHeavy(cas ? 1.24 : 1.1);
+
     if (name === 'skill1') {
-      P.cd1 = 4.6;
-      P.vy = -255;
-      P.grounded = false;
-      P.vx = P.facing * 125;
-      if (VG.sfx) VG.sfx.swingHeavy(0.72);
+      P.cd1 = cas ? 5.2 : 4.6;
+      if (!cas) {
+        P.vy = -255; P.grounded = false; P.vx = P.facing * 120;
+      } else {
+        P.vx = P.facing * 35;
+      }
+      if (VG.sfx) VG.sfx.swingHeavy(0.75);
     }
     if (name === 'skill2') {
-      P.cd2 = 3.6;
-      P.vx = -P.facing * 35;
+      P.cd2 = cas ? 4.2 : 3.6;
+      P.vx = -P.facing * 30;
       if (VG.sfx) VG.sfx.swingHeavy(0.95);
     }
     if (name === 'ult') {
-      P.rage = 0;
-      P.invul = Math.max(P.invul, 1.0);
+      var chk = E.canCastUlt();
+      if (!chk.ok) {
+        P.state = 'idle';
+        if (VG.ui && chk.reason) VG.ui.toast(chk.reason, 2600, 'pink');
+        return;
+      }
+      if (chk.trial) {
+        E.run.trialUltUsed = true;
+        P.rage = 0;
+        if (VG.ui) VG.ui.toast('已使用本次副本免费奥义试用（1/1）！', 2200, 'jade');
+      } else {
+        P.rage = 0;
+        P.ultCd = R.SIG_ULT_CD;
+      }
+      P.invul = Math.max(P.invul, 1.35);
       P.vx = 0;
+      E.ultFx = {
+        kind: cas ? 'dragon_bloom' : 'dawn_sword',
+        x: P.x, y: GY, facing: P.facing, t: 0, life: 1.05, hitDone: false
+      };
       if (VG.sfx) VG.sfx.ult();
-      addShake(6, 0.45);
+      addShake(6, 0.55);
     }
   }
 
   function startDash() {
     var P = E.P;
-    P.state = 'dash';
-    P.stateT = 0;
-    P.cdDash = 0.58;
-    P.invul = Math.max(P.invul, 0.24);
+    P.state = 'dash'; P.stateT = 0; P.cdDash = 0.56; P.invul = Math.max(P.invul, 0.26);
     P.dashDir = E.keys.left ? -1 : E.keys.right ? 1 : P.facing;
-    P.facing = P.dashDir;
-    P.vx = P.dashDir * 345;
+    P.facing = P.dashDir; P.vx = P.dashDir * (E.classId === 'castorice' ? 370 : 345);
     P.vy = Math.min(P.vy, 0);
-    spawnBurst(P.x, P.y - 10, 6, '#c8fff0', 65, 60);
+    spawnBurst(P.x, P.y - 16, 7, E.classId === 'castorice' ? '#d49cff' : '#c8fff0', 75, 50);
     if (VG.sfx) VG.sfx.dash();
   }
 
@@ -591,64 +592,49 @@
            st === 'skill1' || st === 'skill2' || st === 'ult' || st === 'dash';
   }
 
-  /* ---------------- 主循环 Update ---------------- */
+  /* ---------------- 主循环 ---------------- */
   E.update = function (rawDt) {
     var dt = Math.min(0.05, Math.max(0.001, rawDt));
     E.time += dt;
 
-    // 浮尘始终飘动
     for (var mi = 0; mi < E.motes.length; mi++) {
       var mt = E.motes[mi];
-      mt.x += mt.vx * dt;
-      mt.y += (mt.vy + Math.sin(E.time * 1.6 + mt.ph) * 5) * dt;
+      mt.x += mt.vx * dt; mt.y += (mt.vy + Math.sin(E.time * 1.6 + mt.ph) * 5) * dt;
       if (mt.x < 0) mt.x += W; if (mt.x > W) mt.x -= W;
       if (mt.y < 0) mt.y += GY - 14; if (mt.y > GY - 10) mt.y -= GY - 14;
     }
 
-    if (E.roomFade > 0) E.roomFade = Math.max(0, E.roomFade - dt * 1.8);
-    if (E.camShakeT > 0) {
-      E.camShakeT = Math.max(0, E.camShakeT - dt);
-      if (E.camShakeT <= 0) E.camShakeAmp = 0;
-    }
+    if (E.roomFade > 0) E.roomFade = Math.max(0, E.roomFade - dt * 1.9);
+    if (E.camShakeT > 0) { E.camShakeT = Math.max(0, E.camShakeT - dt); if (E.camShakeT <= 0) E.camShakeAmp = 0; }
+    if (E.storyRipple > 0) E.storyRipple = Math.min(1.5, E.storyRipple + dt * 1.4);
 
     if (E.mode === 'title') {
       E.camX = (Math.sin(E.time * 0.22) * 0.5 + 0.5) * 260;
-      E.P.x = E.camX + 210;
+      if (E.P) E.P.x = E.camX + 210;
       return;
     }
+    if (E.mode === 'story_bg' || E.paused || E.activeDialog) return;
 
-    if (E.paused || E.activeDialog) return;
-
-    // 慢动作 / 顿帧
-    if (E.slowmoT > 0) {
-      E.slowmoT = Math.max(0, E.slowmoT - dt);
-      dt *= 0.36;
-    }
-    if (E.hitstop > 0) {
-      E.hitstop = Math.max(0, E.hitstop - rawDt);
-      updateFxOnly(dt * 0.3);
-      return;
-    }
+    if (E.slowmoT > 0) { E.slowmoT = Math.max(0, E.slowmoT - dt); dt *= 0.36; }
+    if (E.hitstop > 0) { E.hitstop = Math.max(0, E.hitstop - rawDt); updateFxOnly(dt * 0.3); return; }
 
     if (E.mode === 'dungeon' && E.clearStats) E.clearStats.time += dt;
-    if (E.comboT > 0) {
-      E.comboT -= dt;
-      if (E.comboT <= 0) E.combo = 0;
-    }
+    if (E.comboT > 0) { E.comboT -= dt; if (E.comboT <= 0) E.combo = 0; }
 
-    // 冷却 & 缓冲倒计时
     var P = E.P;
     if (P.cd1 > 0) P.cd1 = Math.max(0, P.cd1 - dt);
     if (P.cd2 > 0) P.cd2 = Math.max(0, P.cd2 - dt);
     if (P.cdDash > 0) P.cdDash = Math.max(0, P.cdDash - dt);
+    if (P.ultCd > 0) P.ultCd = Math.max(0, P.ultCd - dt);
     if (P.invul > 0) P.invul = Math.max(0, P.invul - dt);
     if (P.flash > 0) P.flash = Math.max(0, P.flash - dt);
     if (P.squash > 0) P.squash = Math.max(0, P.squash - dt * 6);
     if (P.dropTimer > 0) P.dropTimer = Math.max(0, P.dropTimer - dt);
-    if (P.comboWin > 0) P.comboWin = Math.max(0, P.comboWin - dt);
     for (var bk in E.buf) if (E.buf[bk] > 0) E.buf[bk] = Math.max(0, E.buf[bk] - dt);
 
     updatePlayer(dt);
+    updateUltFx(dt);
+    updateFlowerZones(dt);
     if (E.mode === 'dungeon') {
       updateWaves();
       updateMobs(dt);
@@ -660,9 +646,7 @@
     updateProjs(dt);
     updateFxOnly(dt);
 
-    // 平滑镜头跟随（朝面向略微前瞻！）
-    var lookAhead = P.facing * 42;
-    var targetCam = clamp(P.x - W * 0.44 + lookAhead, 0, Math.max(0, E.worldW - W));
+    var targetCam = clamp(P.x - W * 0.44 + P.facing * 42, 0, Math.max(0, E.worldW - W));
     E.camX += (targetCam - E.camX) * Math.min(1, dt * 7.5);
   };
 
@@ -671,35 +655,27 @@
     if (!ignorePlat && E.room && E.room.platforms && newY >= oldY) {
       for (var i = 0; i < E.room.platforms.length; i++) {
         var pl = E.room.platforms[i];
-        if (x >= pl.x + 8 && x <= pl.x + pl.w - 8) {
-          if (oldY <= pl.y + 4 && newY >= pl.y) return pl.y;
-        }
+        if (x >= pl.x + 8 && x <= pl.x + pl.w - 8 && oldY <= pl.y + 4 && newY >= pl.y) return pl.y;
       }
     }
     return null;
   }
 
   function updatePlayer(dt) {
-    var P = E.P;
+    var P = E.P, cas = E.classId === 'castorice', sh = sheets();
     P.stateT += dt;
-    if (P.grounded) P.coyote = 0.11;
-    else P.coyote = Math.max(0, P.coyote - dt);
+    if (P.grounded) P.coyote = 0.11; else P.coyote = Math.max(0, P.coyote - dt);
 
     var moveInput = (E.keys.right ? 1 : 0) - (E.keys.left ? 1 : 0);
-    if (moveInput !== 0) P._holdDirT = (P._holdDirT || 0) + dt;
-    else P._holdDirT = 0;
-    // 移动端按住超过 0.28s / 滑到外侧 / 双击 / 按住 Shift 均顺滑进入奔跑
+    P._holdDirT = moveInput !== 0 ? (P._holdDirT || 0) + dt : 0;
     var running = (moveInput !== 0) && (E.keys.shift || E.keys.sprint || E.sprintDir === moveInput || P._holdDirT > 0.28);
 
-    // ---- 死亡 ----
     if (P.state === 'dead') {
-      P.vy += 1100 * dt;
-      P.y += P.vy * dt;
+      P.vy += 1100 * dt; P.y += P.vy * dt;
       if (P.y >= GY) { P.y = GY; P.vy = 0; P.vx *= 0.8; }
       return;
     }
 
-    // ---- 受击 / 浮空 / 倒地 / 起身 ----
     if (P.state === 'hurt') {
       P.vx *= Math.pow(0.08, dt);
       if (P.stateT >= 0.24) { P.state = P.grounded ? 'idle' : 'fall'; P.stateT = 0; }
@@ -718,90 +694,75 @@
       if (P.stateT >= 0.26) { P.state = 'idle'; P.stateT = 0; }
     } else if (P.state === 'dash') {
       if (Math.random() < 0.65) {
-        E.afters.push({ sheet: 'hero_move', f: 1, x: P.x, y: P.y, facing: P.facing, col: '#8dffd4', t: 0, life: 0.16 });
+        E.afters.push({ sheet: sh.move, f: 1, x: P.x, y: P.y, facing: P.facing, t: 0, life: 0.16 });
       }
-      if (P.stateT >= 0.19) {
-        P.vx *= 0.45;
-        P.state = P.grounded ? (moveInput ? 'run' : 'idle') : 'fall';
-        P.stateT = 0;
-      }
+      if (P.stateT >= 0.19) { P.vx *= 0.45; P.state = P.grounded ? (moveInput ? 'run' : 'idle') : 'fall'; P.stateT = 0; }
     } else if (P.state === 'atk1' || P.state === 'atk2' || P.state === 'atk3') {
       updateComboState(dt, moveInput);
     } else if (P.state === 'air_atk') {
-      P.vy = Math.min(P.vy + 780 * dt, 160);
+      P.vy = Math.min(P.vy + 760 * dt, 145);
       if (P.stateT >= 0.05 && !P.atkDidActive) {
         P.atkDidActive = true;
-        addSlashArc(P.x + P.facing * 26, P.y - 42, P.facing, 'up', '#ffe69a');
-        checkMeleeHit({ x0: P.x + (P.facing > 0 ? -6 : -92), x1: P.x + (P.facing > 0 ? 92 : 6), y0: P.y - 96, y1: P.y + 8 },
-          { hitSet: P.atkHitIds, dmgMul: 1.05, knockX: 70, launchY: -195, hitstop: 0.055, shake: 2.5, rageGain: 6 });
+        var airReach = cas ? 114 : 94;
+        addSlashArc(P.x + P.facing * 26, P.y - 42, P.facing, 'up', cas ? '#d49cff' : '#ffe69a');
+        checkMeleeHit({ x0: P.x + (P.facing > 0 ? -8 : -airReach), x1: P.x + (P.facing > 0 ? airReach : 8), y0: P.y - 98, y1: P.y + 8 },
+          { hitSet: P.atkHitIds, dmgMul: cas ? 1.12 : 1.05, knockX: 70, launchY: -200, hitstop: 0.052, shake: 2.5, rageGain: 7 });
       }
-      if (P.grounded || P.stateT >= 0.28) {
-        P.state = P.grounded ? 'idle' : 'fall'; P.stateT = 0;
-      }
+      if (P.grounded || P.stateT >= 0.28) { P.state = P.grounded ? 'idle' : 'fall'; P.stateT = 0; }
     } else if (P.state === 'plunge') {
-      P.vy = 520;
-      P.vx = P.facing * 45;
-      if (Math.random() < 0.7) {
-        E.afters.push({ sheet: 'hero_atk', f: 3, x: P.x, y: P.y, facing: P.facing, col: '#ffd97a', t: 0, life: 0.14 });
-      }
-      if (P.grounded) {
-        P.state = 'skill1';
-        P.stateT = 0.28; // 直接进入落地重劈帧
-        P.plungeHit = true;
-        spawnSlamImpact(112, 1.35);
-      }
+      P.vy = 520; P.vx = P.facing * 45;
+      if (Math.random() < 0.7) E.afters.push({ sheet: sh.atk, f: 3, x: P.x, y: P.y, facing: P.facing, t: 0, life: 0.14 });
+      if (P.grounded) { P.state = 'skill1'; P.stateT = 0.28; P.plungeHit = true; spawnSlamImpact(122, 1.45, cas); }
     } else if (P.state === 'skill1') {
-      if (P.stateT < 0.26) {
-        P.vy += 1160 * dt;
-        if (Math.random() < 0.5) {
-          E.afters.push({ sheet: 'hero_atk', f: 3, x: P.x, y: P.y, facing: P.facing, col: '#ffd97a', t: 0, life: 0.14 });
-        }
-        if (P.grounded && P.stateT > 0.08) {
-          P.stateT = 0.28;
-          spawnSlamImpact(136, 2.05);
+      if (!cas) {
+        if (P.stateT < 0.26) {
+          P.vy += 1160 * dt;
+          if (Math.random() < 0.5) E.afters.push({ sheet: sh.atk, f: 3, x: P.x, y: P.y, facing: P.facing, t: 0, life: 0.14 });
+          if (P.grounded && P.stateT > 0.08) { P.stateT = 0.28; spawnSlamImpact(142, 2.15, false); }
+        } else {
+          if (!P.atkDidActive && !P.plungeHit) spawnSlamImpact(142, 2.15, false);
+          P.vx *= Math.pow(0.03, dt);
+          if (P.stateT >= 0.52) { P.state = 'idle'; P.stateT = 0; }
         }
       } else {
-        if (!P.atkDidActive && !P.plungeHit) {
-          spawnSlamImpact(136, 2.05);
+        // 冥镰使技能 1：幽冥花海（范围紫黑花域 + 持续减速收割）
+        P.vx *= Math.pow(0.04, dt);
+        if (P.stateT >= 0.12 && !P.atkDidActive) {
+          P.atkDidActive = true;
+          addSlashArc(P.x + P.facing * 26, P.y - 36, P.facing, 'slam', '#c682ff');
+          E.flowerZones.push({ x: P.x + P.facing * 68, y: GY, w: 196, t: 0, life: 3.4, tick: 0 });
+          spawnBurst(P.x + P.facing * 68, GY - 12, 22, '#c87cff', 140, 140);
+          if (VG.sfx) VG.sfx.slam();
+          checkMeleeHit({ x0: P.x - 40 + P.facing * 68 - 70, x1: P.x + 40 + P.facing * 68 + 70, y0: P.y - 104, y1: P.y + 8 },
+            { hitSet: P.atkHitIds, dmgMul: 1.45, slowT: 3.0, knockX: 40, armorDmg: 34, heavy: true, hitstop: 0.055, leech: 8 });
         }
-        P.vx *= Math.pow(0.03, dt);
-        if (P.stateT >= 0.52) { P.state = 'idle'; P.stateT = 0; }
+        if (P.stateT >= 0.42) { P.state = 'idle'; P.stateT = 0; }
       }
     } else if (P.state === 'skill2') {
       P.vx *= Math.pow(0.06, dt);
       if (P.stateT >= 0.11 && !P.atkWaveFired) {
         P.atkWaveFired = true;
-        addSlashArc(P.x + P.facing * 32, P.y - 42, P.facing, 'horiz', '#ffe99a');
-        E.projs.push({
-          from: 'player', x: P.x + P.facing * 36, y: P.y - 42,
-          vx: P.facing * 450, vy: 0, r: 22, life: 1.05,
-          dmgMul: 1.65, pierce: true, hitSet: {}, col: '#ffd97a'
-        });
-        spawnBurst(P.x + P.facing * 34, P.y - 42, 10, '#fff0b8', 110, 60);
+        if (!cas) {
+          addSlashArc(P.x + P.facing * 32, P.y - 42, P.facing, 'horiz', '#ffe99a');
+          E.projs.push({ from: 'player', kind: 'dawn', x: P.x + P.facing * 36, y: P.y - 42, vx: P.facing * 455, vy: 0, r: 22, life: 1.05, dmgMul: 1.75, pierce: true, hitSet: {}, col: '#ffd97a' });
+          spawnBurst(P.x + P.facing * 34, P.y - 42, 10, '#fff0b8', 110, 60);
+        } else {
+          // 冥镰使技能 2：骸骨龙息（穿透紫黑龙炎）
+          addSlashArc(P.x + P.facing * 30, P.y - 44, P.facing, 'horiz', '#d49cff');
+          E.projs.push({ from: 'player', kind: 'dragon', x: P.x + P.facing * 40, y: P.y - 46, vx: P.facing * 420, vy: 0, r: 28, life: 1.15, dmgMul: 1.85, pierce: true, hitSet: {}, col: '#c66aff' });
+          spawnBurst(P.x + P.facing * 40, P.y - 46, 18, '#d480ff', 145, 50);
+        }
         if (VG.sfx) VG.sfx.wave();
       }
       if (P.stateT >= 0.36) { P.state = 'idle'; P.stateT = 0; }
     } else if (P.state === 'ult') {
       P.vx = 0;
-      var hasSig = hasSigWeapon();
-      if (P.stateT >= 0.22 && !P.atkDidActive) {
-        P.atkDidActive = true;
-        var span = hasSig ? 270 : 185;
-        addShake(hasSig ? 8 : 5, 0.32);
-        E.wavesFx.push({ x: P.x + P.facing * 48, y: GY, dir: P.facing, w: span, t: 0, life: 0.52, col: hasSig ? '#ffd95e' : '#9ef7d4', pillar: hasSig });
-        spawnBurst(P.x + P.facing * 95, P.y - 52, hasSig ? 34 : 20, '#ffd95e', 230, 120);
-        checkMeleeHit(
-          { x0: P.x + (P.facing > 0 ? -40 : -span), x1: P.x + (P.facing > 0 ? span : 40), y0: P.y - 160, y1: P.y + 12 },
-          { hitSet: P.atkHitIds, dmgMul: hasSig ? 4.2 : 2.6, knockX: 190, launchY: -310, armorDmg: 140, heavy: true, hitstop: 0.11, shake: 8, shakeDur: 0.3, rageGain: 0 }
-        );
-        if (VG.sfx) VG.sfx.slam();
-      }
-      if (P.stateT >= 0.62) { P.state = 'idle'; P.stateT = 0; }
+      if (P.stateT >= 0.92) { P.state = 'idle'; P.stateT = 0; }
     } else {
-      // ---- 自由移动状态 ----
+      // 自由移动
       if (moveInput !== 0) {
         P.facing = moveInput;
-        var spd = running ? 242 : 146;
+        var spd = running ? (cas ? 252 : 242) : (cas ? 152 : 146);
         P.vx += (moveInput * spd - P.vx) * Math.min(1, dt * (P.grounded ? 16 : 9));
         if (P.grounded) {
           P.state = running ? 'run' : 'walk';
@@ -819,55 +780,32 @@
         if (P.grounded) P.state = 'idle';
       }
 
-      // 技能/动作入口
-      if (E.mode === 'town') {
-        if (E.buf.atk > 0 && E.nearNpc) {
-          E.buf.atk = 0;
-          E.openNpcDialog(E.nearNpc);
-          return;
-        }
+      if (E.mode === 'town' && E.buf.atk > 0 && E.nearNpc) {
+        E.buf.atk = 0; E.openNpcDialog(E.nearNpc); return;
       }
       if (E.buf.dash > 0 && P.cdDash <= 0) { E.buf.dash = 0; startDash(); }
-      else if (E.buf.ult > 0 && P.rage >= 100) { E.buf.ult = 0; startAttack('ult'); }
+      else if (E.buf.ult > 0 && E.mode === 'dungeon') { E.buf.ult = 0; startAttack('ult'); }
       else if (E.buf.s1 > 0 && P.cd1 <= 0 && E.mode === 'dungeon') { E.buf.s1 = 0; startAttack('skill1'); }
       else if (E.buf.s2 > 0 && P.cd2 <= 0 && E.mode === 'dungeon') { E.buf.s2 = 0; startAttack('skill2'); }
       else if (E.buf.atk > 0 && E.mode === 'dungeon') {
         E.buf.atk = 0;
-        if (!P.grounded) {
-          startAttack(E.keys.down ? 'plunge' : 'air_atk');
-        } else {
-          startAttack('atk1');
-        }
+        startAttack(!P.grounded ? (E.keys.down ? 'plunge' : 'air_atk') : 'atk1');
       }
-      // 跳跃（含下台阶 S+K、土狼时间）
       if (E.buf.jump > 0) {
         if (E.keys.down && P.grounded && P.y < GY - 4) {
-          E.buf.jump = 0;
-          P.dropTimer = 0.22;
-          P.grounded = false;
-          P.y += 4;
-          P.vy = 70;
+          E.buf.jump = 0; P.dropTimer = 0.22; P.grounded = false; P.y += 4; P.vy = 70;
         } else if (P.coyote > 0) {
-          E.buf.jump = 0;
-          P.coyote = 0;
-          P.grounded = false;
-          P.vy = -402;
-          P.squash = 0.7;
-          P.state = 'jump';
+          E.buf.jump = 0; P.coyote = 0; P.grounded = false; P.vy = -402; P.squash = 0.7; P.state = 'jump';
           spawnBurst(P.x, P.y, 5, '#b8d4be', 55, 110);
           if (VG.sfx) VG.sfx.jump();
         }
       }
     }
 
-    // 变高跳跃（提前松键截断上升速度）
-    if (!P.grounded && !E.jumpHeld && P.vy < -175 && P.state === 'jump') {
-      P.vy *= Math.pow(0.06, dt);
-    }
+    if (!P.grounded && !E.jumpHeld && P.vy < -175 && P.state === 'jump') P.vy *= Math.pow(0.06, dt);
 
-    // 物理积分与落地
     var prevY = P.y;
-    if (!isGravitySuppressed(P.state)) {
+    if (P.state !== 'dash' && P.state !== 'air_atk' && P.state !== 'plunge' && P.state !== 'skill1' && P.state !== 'airborne' && P.state !== 'dead') {
       P.vy += 1180 * dt;
     }
     P.x = clamp(P.x + P.vx * dt, 26, E.worldW - 26);
@@ -879,56 +817,94 @@
         spawnBurst(P.x, floor, 6, '#9cb59a', 60, 140);
         if (VG.sfx) VG.sfx.land();
       }
-      P.y = floor;
-      P.vy = 0;
-      P.grounded = true;
-    } else if (floor === null) {
-      P.grounded = false;
-      P.y = nextY;
-    }
+      P.y = floor; P.vy = 0; P.grounded = true;
+    } else if (floor === null) { P.grounded = false; P.y = nextY; }
 
     if (!isActionState(P.state) && P.state !== 'hurt' && P.state !== 'airborne' && P.state !== 'down' && P.state !== 'getup') {
       if (!P.grounded) P.state = P.vy < 0 ? 'jump' : 'fall';
     }
   }
 
-  function isGravitySuppressed(st) {
-    return st === 'dash' || st === 'air_atk' || st === 'plunge' || st === 'skill1' || st === 'airborne' || st === 'dead';
-  }
-
-  function spawnSlamImpact(range, dmgMul) {
+  function spawnSlamImpact(range, dmgMul, isCas) {
     var P = E.P;
-    P.atkDidActive = true;
-    P.squash = 0.9;
-    addShake(6.5, 0.24);
-    addSlashArc(P.x + P.facing * 26, P.y - 34, P.facing, 'slam', '#ffd95e');
-    E.wavesFx.push({ x: P.x + P.facing * 32, y: P.y, dir: P.facing, w: range, t: 0, life: 0.36, col: '#ffd95e', pillar: false });
-    spawnBurst(P.x + P.facing * 42, P.y - 4, 22, '#ffd97a', 175, 320);
-    spawnBurst(P.x + P.facing * 36, P.y - 2, 12, '#8b7252', 140, 380);
-    checkMeleeHit(
-      { x0: P.x + (P.facing > 0 ? -18 : -range), x1: P.x + (P.facing > 0 ? range : 18), y0: P.y - 102, y1: P.y + 10 },
-      { hitSet: P.atkHitIds, dmgMul: dmgMul, knockX: 140, launchY: -265, armorDmg: 58, heavy: true, hitstop: 0.088, shake: 6, shakeDur: 0.22, rageGain: 10 }
-    );
+    P.atkDidActive = true; P.squash = 0.9; addShake(6.5, 0.24);
+    addSlashArc(P.x + P.facing * 26, P.y - 34, P.facing, 'slam', isCas ? '#d090ff' : '#ffd95e');
+    E.wavesFx.push({ x: P.x + P.facing * 32, y: P.y, dir: P.facing, w: range, t: 0, life: 0.36, col: isCas ? '#c678ff' : '#ffd95e' });
+    spawnBurst(P.x + P.facing * 42, P.y - 4, 22, isCas ? '#d494ff' : '#ffd97a', 175, 320);
+    checkMeleeHit({ x0: P.x + (P.facing > 0 ? -18 : -range), x1: P.x + (P.facing > 0 ? range : 18), y0: P.y - 102, y1: P.y + 10 },
+      { hitSet: P.atkHitIds, dmgMul: dmgMul, knockX: 130, launchY: -260, armorDmg: 58, heavy: true, hitstop: 0.088, shake: 6, shakeDur: 0.22, rageGain: 10 });
     if (VG.sfx) VG.sfx.slam();
   }
 
+  function updateUltFx(dt) {
+    if (!E.ultFx) return;
+    var u = E.ultFx;
+    u.t += dt;
+    if (!u.hitDone && u.t >= 0.38) {
+      u.hitDone = true;
+      var cas = u.kind === 'dragon_bloom';
+      var st = getStats();
+      var span = cas ? 320 : 290;
+      var box = {
+        x0: u.x + (u.facing > 0 ? -60 : -span),
+        x1: u.x + (u.facing > 0 ? span : 60),
+        y0: 0, y1: GY + 16
+      };
+      addShake(9, 0.42);
+      if (VG.sfx) VG.sfx.slam();
+      spawnBurst(u.x + u.facing * 120, GY - 48, 36, cas ? '#d07aff' : '#ffd966', 250, 180);
+      if (cas) {
+        E.flowerZones.push({ x: u.x + u.facing * 110, y: GY, w: 300, t: 0, life: 3.6, tick: 0 });
+        var heal = Math.round(E.P.maxHp * 0.14);
+        E.P.hp = Math.min(E.P.maxHp, E.P.hp + heal);
+        spawnText(E.P.x, E.P.y - 86, '吸魂 +' + heal, '#dfadff', 1.1, 0.85);
+      }
+      for (var i = 0; i < E.mobs.length; i++) {
+        var m = E.mobs[i];
+        if (!m.alive) continue;
+        if (m.x + m.def.hw >= box.x0 && m.x - m.def.hw <= box.x1) {
+          var dmgMul = m.def.isElite ? (cas ? 3.8 : 4.2) : (cas ? 5.2 : 5.6);
+          applyHitToMob(m, st, { dmgMul: dmgMul, knockX: 190, launchY: -310, armorDmg: 160, heavy: true, hitstop: 0.12 });
+        }
+      }
+      E.hitstop = 0.12;
+    }
+    if (u.t >= u.life) E.ultFx = null;
+  }
+
+  function updateFlowerZones(dt) {
+    var st = getStats();
+    for (var i = E.flowerZones.length - 1; i >= 0; i--) {
+      var z = E.flowerZones[i];
+      z.t += dt; z.tick -= dt;
+      if (z.tick <= 0) {
+        z.tick = 0.55;
+        for (var j = 0; j < E.mobs.length; j++) {
+          var m = E.mobs[j];
+          if (m.alive && Math.abs(m.x - z.x) < z.w * 0.52) {
+            applyHitToMob(m, st, { dmgMul: 0.45, slowT: 1.2, knockX: 8, armorDmg: 8 });
+          }
+        }
+      }
+      if (z.t >= z.life) E.flowerZones.splice(i, 1);
+    }
+  }
+
   function updateComboState(dt, moveInput) {
-    var P = E.P;
+    var P = E.P, cas = E.classId === 'castorice';
+    var reach = cas ? 124 : 98;
     P.vx *= Math.pow(0.025, dt);
     if (P.state === 'atk1') {
       if (P.stateT >= 0.065 && !P.atkDidActive) {
         P.atkDidActive = true;
-        // 贴脸有敌时收小前跨，避免穿模挥空！
-        P.vx = frontBlocked(P, 38) ? P.facing * 26 : P.facing * 135;
-        addSlashArc(P.x + P.facing * 26, P.y - 42, P.facing, 'horiz', '#ffe9a8');
-        checkMeleeHit(
-          { x0: P.x + (P.facing > 0 ? -4 : -98), x1: P.x + (P.facing > 0 ? 98 : 4), y0: P.y - 76, y1: P.y + 2 },
-          { hitSet: P.atkHitIds, dmgMul: 1.0, knockX: 78, armorDmg: 22, hitstop: 0.048, shake: 2.2, rageGain: 6 }
-        );
+        P.vx = frontBlocked(P, 38) ? P.facing * 26 : P.facing * (cas ? 120 : 135);
+        addSlashArc(P.x + P.facing * (cas ? 32 : 26), P.y - 42, P.facing, 'horiz', cas ? '#d498ff' : '#ffe9a8');
+        checkMeleeHit({ x0: P.x + (P.facing > 0 ? -4 : -reach), x1: P.x + (P.facing > 0 ? reach : 4), y0: P.y - 78, y1: P.y + 4 },
+          { hitSet: P.atkHitIds, dmgMul: cas ? 0.96 : 1.0, knockX: cas ? 58 : 78, armorDmg: 22, hitstop: 0.048, shake: 2.2 });
       }
       if (P.stateT >= 0.16) {
         if (E.buf.dash > 0 && P.cdDash <= 0) { E.buf.dash = 0; startDash(); return; }
-        if (E.buf.ult > 0 && P.rage >= 100) { E.buf.ult = 0; startAttack('ult'); return; }
+        if (E.buf.ult > 0) { E.buf.ult = 0; startAttack('ult'); return; }
         if (E.buf.s1 > 0 && P.cd1 <= 0) { E.buf.s1 = 0; startAttack('skill1'); return; }
         if (E.buf.s2 > 0 && P.cd2 <= 0) { E.buf.s2 = 0; startAttack('skill2'); return; }
         if (E.buf.atk > 0) { E.buf.atk = 0; startAttack('atk2'); return; }
@@ -939,15 +915,13 @@
       if (P.stateT >= 0.06 && !P.atkDidActive) {
         P.atkDidActive = true;
         P.vx = frontBlocked(P, 38) ? P.facing * 24 : P.facing * 125;
-        addSlashArc(P.x + P.facing * 26, P.y - 46, P.facing, 'up', '#fff0b8');
-        checkMeleeHit(
-          { x0: P.x + (P.facing > 0 ? -4 : -96), x1: P.x + (P.facing > 0 ? 96 : 4), y0: P.y - 96, y1: P.y + 4 },
-          { hitSet: P.atkHitIds, dmgMul: 1.18, knockX: 86, launchY: -120, armorDmg: 26, hitstop: 0.055, shake: 2.8, rageGain: 7 }
-        );
+        addSlashArc(P.x + P.facing * (cas ? 32 : 26), P.y - 46, P.facing, 'up', cas ? '#e0b0ff' : '#fff0b8');
+        checkMeleeHit({ x0: P.x + (P.facing > 0 ? -4 : -reach), x1: P.x + (P.facing > 0 ? reach : 4), y0: P.y - 98, y1: P.y + 4 },
+          { hitSet: P.atkHitIds, dmgMul: 1.18, knockX: cas ? -28 : 86, launchY: -120, armorDmg: 26, hitstop: 0.055, shake: 2.8 });
       }
       if (P.stateT >= 0.16) {
         if (E.buf.dash > 0 && P.cdDash <= 0) { E.buf.dash = 0; startDash(); return; }
-        if (E.buf.ult > 0 && P.rage >= 100) { E.buf.ult = 0; startAttack('ult'); return; }
+        if (E.buf.ult > 0) { E.buf.ult = 0; startAttack('ult'); return; }
         if (E.buf.s1 > 0 && P.cd1 <= 0) { E.buf.s1 = 0; startAttack('skill1'); return; }
         if (E.buf.s2 > 0 && P.cd2 <= 0) { E.buf.s2 = 0; startAttack('skill2'); return; }
         if (E.buf.atk > 0) { E.buf.atk = 0; startAttack('atk3'); return; }
@@ -957,18 +931,16 @@
     } else if (P.state === 'atk3') {
       if (P.stateT >= 0.095 && !P.atkDidActive) {
         P.atkDidActive = true;
-        P.vx = frontBlocked(P, 42) ? P.facing * 32 : P.facing * 142;
+        P.vx = frontBlocked(P, 42) ? P.facing * 32 : P.facing * 140;
         P.vy = -125; P.grounded = false;
-        addSlashArc(P.x + P.facing * 30, P.y - 52, P.facing, 'heavy_up', '#ffd95e');
-        spawnBurst(P.x + P.facing * 42, P.y - 36, 12, '#ffd95e', 130, 140);
-        checkMeleeHit(
-          { x0: P.x + (P.facing > 0 ? -6 : -112), x1: P.x + (P.facing > 0 ? 112 : 6), y0: P.y - 114, y1: P.y + 4 },
-          { hitSet: P.atkHitIds, dmgMul: 1.55, knockX: 112, launchY: -285, armorDmg: 42, heavy: true, hitstop: 0.082, shake: 4.5, shakeDur: 0.18, rageGain: 10 }
-        );
+        addSlashArc(P.x + P.facing * (cas ? 36 : 30), P.y - 52, P.facing, 'heavy_up', cas ? '#d48cff' : '#ffd95e');
+        spawnBurst(P.x + P.facing * 44, P.y - 36, 12, cas ? '#cf88ff' : '#ffd95e', 130, 140);
+        checkMeleeHit({ x0: P.x + (P.facing > 0 ? -6 : -(reach + 16)), x1: P.x + (P.facing > 0 ? (reach + 16) : 6), y0: P.y - 116, y1: P.y + 4 },
+          { hitSet: P.atkHitIds, dmgMul: 1.55, knockX: 112, launchY: -285, armorDmg: 42, heavy: true, hitstop: 0.082, shake: 4.5, shakeDur: 0.18, leech: cas ? 6 : 0 });
       }
       if (P.stateT >= 0.24) {
         if (E.buf.dash > 0 && P.cdDash <= 0) { E.buf.dash = 0; startDash(); return; }
-        if (E.buf.ult > 0 && P.rage >= 100) { E.buf.ult = 0; startAttack('ult'); return; }
+        if (E.buf.ult > 0) { E.buf.ult = 0; startAttack('ult'); return; }
         if (E.buf.s1 > 0 && P.cd1 <= 0) { E.buf.s1 = 0; startAttack('skill1'); return; }
         if (E.buf.s2 > 0 && P.cd2 <= 0) { E.buf.s2 = 0; startAttack('skill2'); return; }
         if (E.buf.jump > 0 && P.coyote > 0) { E.buf.jump = 0; P.grounded = false; P.vy = -396; P.state = 'jump'; return; }
@@ -977,14 +949,10 @@
     }
   }
 
-  /* ---------------- 怪物 AI（纯 2D 横版适配） ---------------- */
+  /* ---------------- 怪物 AI ---------------- */
   function updateWaves() {
     if (!E.room) return;
-    for (var i = 0; i < E.room.waves.length; i++) {
-      if (!E.wavesTriggered[i] && E.P.x >= E.room.waves[i].triggerX) {
-        triggerWave(i);
-      }
-    }
+    for (var i = 0; i < E.room.waves.length; i++) if (!E.wavesTriggered[i] && E.P.x >= E.room.waves[i].triggerX) triggerWave(i);
   }
 
   function updateMobs(dt) {
@@ -994,140 +962,95 @@
       m.animT += dt;
       if (m.flash > 0) m.flash = Math.max(0, m.flash - dt);
       if (m.hitShake > 0) m.hitShake = Math.max(0, m.hitShake - dt);
+      if (m.slowT > 0) m.slowT = Math.max(0, m.slowT - dt);
       if (m.hpTrail > m.hp) m.hpTrail = Math.max(m.hp, m.hpTrail - m.maxHp * dt * 1.15);
-      if (m.brokenT > 0) {
-        m.brokenT = Math.max(0, m.brokenT - dt);
-        if (m.brokenT <= 0 && m.alive) m.armor = m.maxArmor;
-      }
+      if (m.brokenT > 0) { m.brokenT = Math.max(0, m.brokenT - dt); if (m.brokenT <= 0 && m.alive) m.armor = m.maxArmor; }
 
       if (!m.alive) {
-        m.dyingT -= dt;
-        m.vy += 900 * dt;
-        m.x += m.vx * dt; m.y += m.vy * dt;
+        m.dyingT -= dt; m.vy += 900 * dt; m.x += m.vx * dt; m.y += m.vy * dt;
         if (m.y >= GY) { m.y = GY; m.vy = 0; m.vx *= 0.7; }
         if (m.dyingT <= 0) E.mobs.splice(i, 1);
         continue;
       }
 
+      var spdMul = m.slowT > 0 ? 0.55 : 1.0;
       m.stateT += dt;
       if (m.atkCd > 0) m.atkCd = Math.max(0, m.atkCd - dt);
-      var dx = P.x - m.x;
-      var adx = Math.abs(dx);
-      var dirP = dx >= 0 ? 1 : -1;
+      var dx = P.x - m.x, adx = Math.abs(dx), dirP = dx >= 0 ? 1 : -1;
 
       if (m.state === 'hurt') {
-        m.vx *= Math.pow(0.03, dt);
-        if (m.stateT >= 0.28) { m.state = 'idle'; m.stateT = 0; }
+        m.vx *= Math.pow(0.03, dt); if (m.stateT >= 0.28) { m.state = 'idle'; m.stateT = 0; }
       } else if (m.state === 'airborne') {
         m.vy += 980 * dt;
         if (m.y >= GY && m.vy >= 0 && m.stateT > 0.08) {
           m.y = GY;
-          if (m.vy > 210) { m.vy = -m.vy * 0.32; m.vx *= 0.6; spawnBurst(m.x, GY, 5, '#8c7e98', 55, 160); }
+          if (m.vy > 210) { m.vy = -m.vy * 0.32; m.vx *= 0.6; }
           else { m.vy = 0; m.grounded = true; m.state = 'down'; m.stateT = 0; m.vx *= 0.3; }
         }
       } else if (m.state === 'down') {
-        m.vx *= Math.pow(0.02, dt);
-        if (m.stateT >= 0.55) { m.state = 'idle'; m.stateT = 0; }
+        m.vx *= Math.pow(0.02, dt); if (m.stateT >= 0.55) { m.state = 'idle'; m.stateT = 0; }
       } else if (m.state === 'wind') {
         m.vx *= Math.pow(0.04, dt);
         var wt = (m.type === 'elite' && m.atkMode === 'charge') ? 0.56 : m.def.windTime;
         if (m.stateT >= wt) {
           m.state = 'atk'; m.stateT = 0; m.didHit = false;
-          if (m.type === 'rush') m.vx = m.facing * 215;
-          if (m.type === 'elite' && m.atkMode === 'charge') m.vx = m.facing * 285;
+          if (m.type === 'rush') m.vx = m.facing * 210 * spdMul;
+          if (m.type === 'elite' && m.atkMode === 'charge') m.vx = m.facing * 280 * spdMul;
         }
       } else if (m.state === 'atk') {
-        if (m.type === 'caster') {
-          if (!m.didHit) {
-            m.didHit = true;
-            E.projs.push({
-              from: 'mob', x: m.x + m.facing * 32, y: m.y - 44,
-              vx: m.facing * 215, vy: 0, r: 10, life: 3.0, dmg: m.def.atk, col: '#c87aff'
-            });
-          }
+        if (m.type === 'caster' && !m.didHit) {
+          m.didHit = true;
+          E.projs.push({ from: 'mob', x: m.x + m.facing * 32, y: m.y - 44, vx: m.facing * 215, vy: 0, r: 10, life: 3.0, dmg: m.def.atk, col: '#c87aff' });
         } else if (m.type === 'rush') {
           m.vx *= Math.pow(0.18, dt);
-          if (!m.didHit && m.stateT >= 0.03) {
-            m.didHit = true;
-            tryHitPlayer(m.x + m.facing * 34, m.y - 34, 42, 34, m.def.atk, m.facing, false);
-          }
+          if (!m.didHit && m.stateT >= 0.03) { m.didHit = true; tryHitPlayer(m.x + m.facing * 34, m.y - 34, 42, 34, m.def.atk, m.facing, false); }
         } else if (m.type === 'elite') {
           if (m.atkMode === 'charge') {
-            if (!m.didHit && Math.abs(P.x - m.x) < 48 && Math.abs(P.y - m.y) < 58) {
-              m.didHit = true;
-              tryHitPlayer(m.x, m.y - 40, 48, 46, m.def.atk, m.facing, true);
-            }
+            if (!m.didHit && Math.abs(P.x - m.x) < 48 && Math.abs(P.y - m.y) < 58) { m.didHit = true; tryHitPlayer(m.x, m.y - 40, 48, 46, m.def.atk, m.facing, true); }
           } else {
             m.vx *= Math.pow(0.02, dt);
             if (!m.didHit && m.stateT >= 0.04) {
-              m.didHit = true;
-              addShake(5.5, 0.22);
-              spawnBurst(m.x + m.facing * 54, GY - 4, 16, '#b06aff', 150, 320);
+              m.didHit = true; addShake(5.5, 0.22); spawnBurst(m.x + m.facing * 54, GY - 4, 16, '#b06aff', 150, 320);
               if (VG.sfx) VG.sfx.slam();
-              // 近身重劈判定 + 低矮可跳跃躲避的紫黑冲击波！
               tryHitPlayer(m.x + m.facing * 52, m.y - 36, 58, 42, m.def.atk, m.facing, true);
-              E.projs.push({
-                from: 'mob_wave', x: m.x + m.facing * 54, y: GY - 10,
-                vx: m.facing * 225, vy: 0, r: 14, life: 2.2, dmg: Math.round(m.def.atk * 0.8), col: '#c06aff'
-              });
+              E.projs.push({ from: 'mob_wave', x: m.x + m.facing * 54, y: GY - 10, vx: m.facing * 225, vy: 0, r: 14, life: 2.2, dmg: Math.round(m.def.atk * 0.8), col: '#c06aff' });
             }
           }
         }
         var ht = (m.type === 'elite' && m.atkMode === 'charge') ? 0.34 : m.def.hitTime;
         if (m.stateT >= ht) { m.state = 'rec'; m.stateT = 0; m.atkCd = m.def.cooldown * rnd(0.85, 1.15); }
       } else if (m.state === 'rec') {
-        m.vx *= Math.pow(0.04, dt);
-        if (m.stateT >= m.def.recTime) { m.state = 'idle'; m.stateT = 0; }
+        m.vx *= Math.pow(0.04, dt); if (m.stateT >= m.def.recTime) { m.state = 'idle'; m.stateT = 0; }
       } else {
-        // 游走与索敌
         m.facing = dirP;
         if (adx < m.def.aggroRange) {
           if (m.type === 'caster') {
-            if (adx < 120) {
-              m.vx = -dirP * m.def.speed * 1.15; m.state = 'move';
-            } else if (adx > 250) {
-              m.vx = dirP * m.def.speed; m.state = 'move';
-            } else {
-              m.vx *= Math.pow(0.05, dt); m.state = 'idle';
-            }
-            if (adx <= m.def.atkRange && adx >= 80 && m.atkCd <= 0) {
-              m.state = 'wind'; m.stateT = 0; m.vx = 0;
-            }
+            if (adx < 120) { m.vx = -dirP * m.def.speed * 1.15 * spdMul; m.state = 'move'; }
+            else if (adx > 250) { m.vx = dirP * m.def.speed * spdMul; m.state = 'move'; }
+            else { m.vx *= Math.pow(0.05, dt); m.state = 'idle'; }
+            if (adx <= m.def.atkRange && adx >= 80 && m.atkCd <= 0) { m.state = 'wind'; m.stateT = 0; m.vx = 0; }
           } else {
             if (adx <= m.def.atkRange && m.atkCd <= 0) {
               m.state = 'wind'; m.stateT = 0; m.vx = 0;
               if (m.type === 'elite') m.atkMode = (adx > 78 && Math.random() < 0.42) ? 'charge' : 'cleave';
-            } else if (m.type === 'elite' && adx < 220 && adx > 110 && m.atkCd <= 0 && Math.random() < 0.03) {
-              m.state = 'wind'; m.stateT = 0; m.vx = 0; m.atkMode = 'charge';
             } else {
-              m.vx = dirP * m.def.speed; m.state = 'move';
+              m.vx = dirP * m.def.speed * spdMul; m.state = 'move';
             }
           }
-        } else {
-          m.vx *= Math.pow(0.08, dt); m.state = 'idle';
-        }
+        } else { m.vx *= Math.pow(0.08, dt); m.state = 'idle'; }
       }
 
-      // 防止小怪完全叠成一团，但保留聚怪群攻爽感
       if (m.grounded && m.state !== 'down') {
         for (var j = 0; j < E.mobs.length; j++) {
           if (j === i) continue;
-          var o = E.mobs[j];
-          if (!o.alive || !o.grounded) continue;
-          var sep = m.x - o.x;
-          var minD = (m.def.hw + o.def.hw) * 0.92;
-          if (Math.abs(sep) < minD) {
-            var push = sep === 0 ? (i < j ? -1 : 1) : (sep > 0 ? 1 : -1);
-            m.vx += push * (minD - Math.abs(sep)) * 5.2;
-          }
+          var o = E.mobs[j]; if (!o.alive || !o.grounded) continue;
+          var sep = m.x - o.x, minD = (m.def.hw + o.def.hw) * 0.92;
+          if (Math.abs(sep) < minD) m.vx += (sep === 0 ? (i < j ? -1 : 1) : (sep > 0 ? 1 : -1)) * (minD - Math.abs(sep)) * 5.2;
         }
       }
 
       m.x = clamp(m.x + m.vx * dt, 34, E.worldW - 34);
-      if (!m.grounded) {
-        m.y += m.vy * dt;
-        if (m.y >= GY) { m.y = GY; m.vy = 0; m.grounded = true; }
-      }
+      if (!m.grounded) { m.y += m.vy * dt; if (m.y >= GY) { m.y = GY; m.vy = 0; m.grounded = true; } }
     }
   }
 
@@ -1135,66 +1058,44 @@
     var P = E.P;
     if (P.invul > 0 || P.state === 'dead') return;
     if (Math.abs(P.x - cx) < hx && Math.abs((P.y - 36) - cy) < hy + 28) {
-      var actual = Math.max(4, Math.round(dmg * rnd(0.9, 1.1)));
+      var def = getStats().def;
+      var actual = Math.max(4, Math.round((dmg - def * 0.32) * rnd(0.9, 1.1)));
       P.hp = Math.max(0, P.hp - actual);
-      P.flash = 0.14;
-      P.invul = launch ? 0.85 : 0.58;
-      P.facing = -dir;
-      E.hitstop = Math.max(E.hitstop, 0.06);
-      addShake(launch ? 5.5 : 3.2, 0.18);
+      P.flash = 0.14; P.invul = launch ? 0.85 : 0.58; P.facing = -dir;
+      E.hitstop = Math.max(E.hitstop, 0.06); addShake(launch ? 5.5 : 3.2, 0.18);
       spawnText(P.x, P.y - 78, '-' + actual, '#ff687c', launch ? 1.2 : 1.0, 0.8);
       spawnBurst(P.x, P.y - 38, 10, '#ff708c', 120);
       if (VG.sfx) VG.sfx.hurt();
 
       if (P.hp <= 0) {
         P.state = 'dead'; P.stateT = 0; P.vx = dir * 130; P.vy = -210; P.grounded = false;
-        E.mode = 'dead';
-        notify();
-        return;
+        E.mode = 'dead'; notify(); return;
       }
-      if (launch) {
-        P.state = 'airborne'; P.stateT = 0; P.vx = dir * 165; P.vy = -240; P.grounded = false;
-      } else {
-        P.state = 'hurt'; P.stateT = 0; P.vx = dir * 95;
-      }
+      if (launch) { P.state = 'airborne'; P.stateT = 0; P.vx = dir * 165; P.vy = -240; P.grounded = false; }
+      else { P.state = 'hurt'; P.stateT = 0; P.vx = dir * 95; }
     }
   }
 
-  /* ---------------- 投射物 / 掉落 / 传送门 ---------------- */
   function updateProjs(dt) {
-    var P = E.P;
+    var P = E.P, st = getStats();
     for (var i = E.projs.length - 1; i >= 0; i--) {
       var p = E.projs[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.life -= dt;
+      p.x += p.vx * dt; p.y += p.vy * dt; p.life -= dt;
       if (p.from === 'player') {
-        var base = getPlayerAtkBase();
         for (var j = 0; j < E.mobs.length; j++) {
-          var m = E.mobs[j];
-          if (!m.alive || p.hitSet[m.id]) continue;
+          var m = E.mobs[j]; if (!m.alive || p.hitSet[m.id]) continue;
           if (Math.abs(p.x - m.x) < m.def.hw + p.r && p.y >= m.y - m.def.hh - 14 && p.y <= m.y + 12) {
             p.hitSet[m.id] = true;
-            applyHitToMob(m, base, { dmgMul: p.dmgMul, knockX: 110, launchY: -120, armorDmg: 30, heavy: true, hitstop: 0.03 });
-            E.P.rage = Math.min(100, E.P.rage + 5);
+            applyHitToMob(m, st, { dmgMul: p.dmgMul, knockX: 110, launchY: -120, armorDmg: 30, heavy: true, hitstop: 0.03 });
+            E.P.rage = Math.min(100, E.P.rage + 6);
             if (VG.sfx) VG.sfx.hitSlash(2);
           }
         }
-      } else {
-        if (P.invul <= 0 && P.state !== 'dead') {
-          var py = P.y - 36;
-          if (p.from === 'mob_wave') {
-            // 低矮冲击波：起跳即可轻松跳过！
-            if (Math.abs(p.x - P.x) < p.r + 10 && P.y > GY - 28) {
-              tryHitPlayer(p.x, p.y, p.r + 10, 20, p.dmg, p.vx >= 0 ? 1 : -1, false);
-              p.life = 0;
-            }
-          } else {
-            if (Math.abs(p.x - P.x) < p.r + 12 && Math.abs(p.y - py) < p.r + 24) {
-              tryHitPlayer(p.x, p.y, p.r + 12, p.r + 14, p.dmg, p.vx >= 0 ? 1 : -1, false);
-              p.life = 0;
-            }
-          }
+      } else if (P.invul <= 0 && P.state !== 'dead') {
+        if (p.from === 'mob_wave') {
+          if (Math.abs(p.x - P.x) < p.r + 10 && P.y > GY - 28) { tryHitPlayer(p.x, p.y, p.r + 10, 20, p.dmg, p.vx >= 0 ? 1 : -1, false); p.life = 0; }
+        } else {
+          if (Math.abs(p.x - P.x) < p.r + 12 && Math.abs(p.y - (P.y - 36)) < p.r + 24) { tryHitPlayer(p.x, p.y, p.r + 12, p.r + 14, p.dmg, p.vx >= 0 ? 1 : -1, false); p.life = 0; }
         }
       }
       if (p.life <= 0 || p.x < -80 || p.x > E.worldW + 80) E.projs.splice(i, 1);
@@ -1205,137 +1106,97 @@
     var P = E.P;
     for (var i = E.loots.length - 1; i >= 0; i--) {
       var l = E.loots[i];
-      l.life -= dt; l.bob += dt * 4;
-      l.vy += 860 * dt;
-      l.x = clamp(l.x + l.vx * dt, 30, E.worldW - 30);
-      l.y += l.vy * dt;
-      if (l.y >= GY) {
-        l.y = GY;
-        if (Math.abs(l.vy) > 90) { l.vy = -l.vy * 0.42; l.vx *= 0.6; }
-        else { l.vy = 0; l.vx = 0; }
-      }
-      // 自动磁吸拾取
-      var d = Math.abs(P.x - l.x);
-      if (d < 62 && P.y > GY - 48) {
-        l.x += (P.x - l.x) * Math.min(1, dt * 11);
-      }
-      if (d < 24 && Math.abs(P.y - l.y) < 38) {
-        collectLoot(l);
-        E.loots.splice(i, 1);
-        continue;
-      }
+      l.life -= dt; l.bob += dt * 4; l.vy += 860 * dt;
+      l.x = clamp(l.x + l.vx * dt, 30, E.worldW - 30); l.y += l.vy * dt;
+      if (l.y >= GY) { l.y = GY; if (Math.abs(l.vy) > 90) { l.vy = -l.vy * 0.42; l.vx *= 0.6; } else { l.vy = 0; l.vx = 0; } }
+      if (Math.abs(P.x - l.x) < 68 && P.y > GY - 54) l.x += (P.x - l.x) * Math.min(1, dt * 12);
+      if (Math.abs(P.x - l.x) < 26 && Math.abs(P.y - l.y) < 42) { collectLoot(l); E.loots.splice(i, 1); continue; }
       if (l.life <= 0) E.loots.splice(i, 1);
     }
   }
 
   function collectLoot(l) {
     if (VG.sfx) VG.sfx.loot();
-    if (!E.clearStats) E.clearStats = { coins: 0, shards: 0, potions: 0, mithril: 0, pink: null, time: 0 };
-    if (l.kind === 'coins') {
-      E.clearStats.coins += l.val;
-      if (VG.v11) VG.v11.s.coins += l.val;
-    } else if (l.kind === 'shard') {
+    if (!E.clearStats) E.clearStats = { coins: 0, shards: 0, mithril: 0, gears: [], time: 0 };
+    if (l.kind === 'shard') {
       E.clearStats.shards += l.val;
       if (VG.v11) VG.v11.s.mats.blacktide_shard = (VG.v11.s.mats.blacktide_shard || 0) + l.val;
-    } else if (l.kind === 'potion') {
-      E.clearStats.potions += l.val;
-      if (VG.v11) VG.v11.s.items.red_potion = (VG.v11.s.items.red_potion || 0) + l.val;
     } else if (l.kind === 'mithril') {
       E.clearStats.mithril += l.val;
       if (VG.v11) VG.v11.s.mats.dawn_mithril = (VG.v11.s.mats.dawn_mithril || 0) + l.val;
+    } else if (l.kind === 'armor' && l.val) {
+      E.clearStats.gears.push(l.val.name);
+      if (VG.v11) {
+        if (!VG.v11.s.armors) VG.v11.s.armors = {};
+        VG.v11.s.armors[l.val.id] = Object.assign({}, l.val);
+      }
     }
     if (VG.v11) VG.v11.save();
-    spawnText(l.x, l.y - 32, l.label, l.col, l.pinkBeam ? 1.15 : 0.9, 0.85);
+    spawnText(l.x, l.y - 32, l.label, l.col, l.beam === 'pink' ? 1.1 : 0.9, 0.95);
   }
 
   function updatePortal(dt) {
-    var allWavesDone = true;
-    for (var i = 0; i < E.wavesTriggered.length; i++) if (!E.wavesTriggered[i]) allWavesDone = false;
-    var aliveMobs = 0;
-    for (var j = 0; j < E.mobs.length; j++) if (E.mobs[j].alive) aliveMobs++;
-
-    if (!E.portalOpen && allWavesDone && aliveMobs === 0) {
+    var allW = E.wavesTriggered.every(Boolean);
+    var alive = E.mobs.filter(function (m) { return m.alive; }).length;
+    if (!E.portalOpen && allW && alive === 0) {
       if (E.room.isBossRoom) {
-        // 通关！自动收拢地面残留战利品
+        // 完整通关结算！严格发放 6000 金币一次（绝不按房间重复发放！）
         for (var k = E.loots.length - 1; k >= 0; k--) { collectLoot(E.loots[k]); E.loots.splice(k, 1); }
         E.portalOpen = true;
-        E.mode = 'clear';
-        if (VG.v11) {
-          VG.v11.s.stats.bossClears = (VG.v11.s.stats.bossClears || 0) + 1;
-          VG.v11.s.coins += 240;
-          E.clearStats.coins += 240;
-          VG.v11.save();
+        if (!E.run.clearPaid) {
+          E.run.clearPaid = true;
+          E.clearStats.coins = R.CLEAR_GOLD;
+          if (VG.v11) {
+            VG.v11.s.coins = (VG.v11.s.coins || 0) + R.CLEAR_GOLD;
+            VG.v11.s.stats.bossClears = (VG.v11.s.stats.bossClears || 0) + 1;
+            VG.v11.save();
+          }
         }
+        E.mode = 'clear';
         if (VG.sfx) VG.sfx.clear();
         notify();
         return;
       } else {
         E.portalOpen = true;
         if (VG.sfx) VG.sfx.portal();
-        if (VG.ui) VG.ui.toast('区域清空！向右走入翡翠光门进入下一房间 →', 2400, 'jade');
+        if (VG.ui) VG.ui.toast('区域清空！向右进入翡翠光门前行 →', 2400, 'jade');
       }
     }
     if (E.portalOpen) {
       E.portalAnim += dt;
       if (E.room && !E.room.isBossRoom && Math.abs(E.P.x - E.room.portalX) < 34 && E.P.grounded) {
-        // 进入下一房间！
-        E.startForest(E.roomIdx + 1);
+        E.startDungeon(E.dungeonId, E.roomIdx + 1);
       }
     }
   }
 
   function updateTownInteract() {
-    var near = null, bd = 68;
+    var near = null, bd = 72;
     for (var i = 0; i < D.town.npcs.length; i++) {
-      var n = D.town.npcs[i];
-      var d = Math.abs(E.P.x - n.x);
-      if (d < bd) { bd = d; near = n; }
+      var d = Math.abs(E.P.x - D.town.npcs[i].x);
+      if (d < bd) { bd = d; near = D.town.npcs[i]; }
     }
     E.nearNpc = near;
-    // 走入城镇最右端翡翠传送门 -> 直入密林地下城
     if (Math.abs(E.P.x - D.town.portalX) < 36 && E.P.grounded) {
-      E.startForest(0);
+      E.startDungeon('dungeon_forest', 0);
     }
   }
 
-  E.openNpcDialog = function (npc) {
-    if (!npc) return;
-    E.activeDialog = npc;
-    E.clearInputs();
-    notify();
-  };
-
-  E.closeDialog = function () {
-    E.activeDialog = null;
-    notify();
-  };
+  E.openNpcDialog = function (npc) { if (npc) { E.activeDialog = npc; E.clearInputs(); notify(); } };
+  E.closeDialog = function () { E.activeDialog = null; notify(); };
 
   function updateFxOnly(dt) {
-    for (var i = E.slashes.length - 1; i >= 0; i--) {
-      E.slashes[i].t += dt; if (E.slashes[i].t >= E.slashes[i].life) E.slashes.splice(i, 1);
-    }
-    for (var w = E.wavesFx.length - 1; w >= 0; w--) {
-      E.wavesFx[w].t += dt; if (E.wavesFx[w].t >= E.wavesFx[w].life) E.wavesFx.splice(w, 1);
-    }
-    for (var p = E.parts.length - 1; p >= 0; p--) {
-      var pt = E.parts[p]; pt.t += dt; pt.vy += pt.grav * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt;
-      if (pt.t >= pt.life) E.parts.splice(p, 1);
-    }
-    for (var t = E.texts.length - 1; t >= 0; t--) {
-      var tx = E.texts[t]; tx.t += dt; tx.y += tx.vy * dt; tx.vy *= Math.pow(0.08, dt);
-      if (tx.t >= tx.life) E.texts.splice(t, 1);
-    }
-    for (var a = E.afters.length - 1; a >= 0; a--) {
-      E.afters[a].t += dt; if (E.afters[a].t >= E.afters[a].life) E.afters.splice(a, 1);
-    }
+    for (var i = E.slashes.length - 1; i >= 0; i--) { E.slashes[i].t += dt; if (E.slashes[i].t >= E.slashes[i].life) E.slashes.splice(i, 1); }
+    for (var w = E.wavesFx.length - 1; w >= 0; w--) { E.wavesFx[w].t += dt; if (E.wavesFx[w].t >= E.wavesFx[w].life) E.wavesFx.splice(w, 1); }
+    for (var p = E.parts.length - 1; p >= 0; p--) { var pt = E.parts[p]; pt.t += dt; pt.vy += pt.grav * dt; pt.x += pt.vx * dt; pt.y += pt.vy * dt; if (pt.t >= pt.life) E.parts.splice(p, 1); }
+    for (var t = E.texts.length - 1; t >= 0; t--) { var tx = E.texts[t]; tx.t += dt; tx.y += tx.vy * dt; tx.vy *= Math.pow(0.08, dt); if (tx.t >= tx.life) E.texts.splice(t, 1); }
+    for (var a = E.afters.length - 1; a >= 0; a--) { E.afters[a].t += dt; if (E.afters[a].t >= E.afters[a].life) E.afters.splice(a, 1); }
   }
 
-  /* ---------------- 渲染 Draw ---------------- */
+  /* ---------------- 渲染 ---------------- */
   E.draw = function (ctx) {
     ctx.save();
     ctx.imageSmoothingEnabled = false;
-
-    // 震屏偏移
     var shX = 0, shY = 0;
     if (E.camShakeT > 0) {
       var decay = Math.min(1, E.camShakeT * 5);
@@ -1344,61 +1205,67 @@
     }
     ctx.translate(shX, shY);
 
-    if (E.mode === 'town' || E.mode === 'title') {
+    if (E.mode === 'story_bg') {
+      drawStoryBackdrop(ctx);
+    } else if (E.mode === 'town' || E.mode === 'title') {
       drawTownScene(ctx);
     } else {
-      drawForestScene(ctx);
+      drawDungeonScene(ctx);
     }
 
-    // 画面世界层特效（残影 / 角色 / 怪物 / 刀光 / 冲击波 / 粒子 / 飘字）
-    ctx.save();
-    ctx.translate(-Math.round(E.camX), 0);
-
-    drawAfters(ctx);
-    if (E.mode !== 'town' && E.mode !== 'title') {
-      drawMobs(ctx);
-    }
-    if (E.mode !== 'title') {
-      drawPlayer(ctx);
-    } else {
-      drawPlayer(ctx);
-    }
-    drawProjs(ctx);
-    drawSlashes(ctx);
-    drawWavesFx(ctx);
-    drawLoots(ctx);
-    drawParts(ctx);
-    drawTexts(ctx);
-
-    ctx.restore();
-
-    // 屏幕层氛围微尘
-    drawMotes(ctx);
-
-    // 场景过渡淡入
-    if (E.roomFade > 0) {
-      ctx.fillStyle = 'rgba(4,18,14,' + E.roomFade.toFixed(2) + ')';
-      ctx.fillRect(-10, -10, W + 20, H + 20);
-    }
-    // GO 方向引导箭头（克制青铜金边风格）
-    if (E.mode === 'dungeon' && E.portalOpen && E.room && !E.room.isBossRoom) {
-      var pulse = 0.65 + 0.35 * Math.sin(E.time * 6);
+    if (E.mode !== 'story_bg') {
       ctx.save();
-      ctx.globalAlpha = pulse;
-      ctx.font = 'bold 15px "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'right';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = '#181410';
+      ctx.translate(-Math.round(E.camX), 0);
+      drawFlowerZones(ctx);
+      drawAfters(ctx);
+      if (E.mode !== 'town' && E.mode !== 'title') drawMobs(ctx);
+      if (E.P) drawPlayer(ctx);
+      drawProjs(ctx);
+      drawSlashes(ctx);
+      drawWavesFx(ctx);
+      drawLoots(ctx);
+      drawParts(ctx);
+      drawTexts(ctx);
+      drawUltFx(ctx);
+      ctx.restore();
+    }
+
+    drawMotes(ctx);
+    if (E.roomFade > 0) { ctx.fillStyle = 'rgba(6,16,14,' + E.roomFade.toFixed(2) + ')'; ctx.fillRect(-10, -10, W + 20, H + 20); }
+    if (E.mode === 'dungeon' && E.portalOpen && E.room && !E.room.isBossRoom) {
+      ctx.save();
+      ctx.globalAlpha = 0.65 + 0.35 * Math.sin(E.time * 6);
+      ctx.font = 'bold 15px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'right';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#141210';
       var gx = W - 26 + Math.sin(E.time * 7) * 5;
-      ctx.strokeText('前行 ➔', gx, 152);
-      ctx.fillStyle = '#f2d98c';
-      ctx.fillText('前行 ➔', gx, 152);
+      ctx.strokeText('前行 ➔', gx, 152); ctx.fillStyle = '#f2d98c'; ctx.fillText('前行 ➔', gx, 152);
       ctx.restore();
     }
     ctx.restore();
   };
 
-  /* ---- 城镇场景（奥赫玛平安街市） ---- */
+  function drawStoryBackdrop(ctx) {
+    var im = A2.img[E.storyBgKey];
+    if (im) {
+      var iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
+      var sc = Math.max(W / iw, H / ih), dw = iw * sc, dh = ih * sc;
+      ctx.drawImage(im, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
+    } else {
+      ctx.fillStyle = '#0d1a16'; ctx.fillRect(0, 0, W, H);
+    }
+    if (E.storyCyrene && A2.img.cyrene_scared) {
+      var cy = A2.img.cyrene_scared;
+      ctx.drawImage(cy, W * 0.5 - 64, GY - 128 + Math.sin(E.time * 5) * 2, 128, 128);
+    }
+    if (E.storyRipple > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255,176,220,' + Math.max(0, 1 - E.storyRipple * 0.65) + ')';
+      ctx.lineWidth = 5;
+      ctx.beginPath(); ctx.arc(W * 0.5, GY - 60, E.storyRipple * 260, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   function drawTownScene(ctx) {
     var bg = A2.img.bg_okhema;
     if (bg) {
@@ -1406,20 +1273,11 @@
       var ox = -(Math.round(E.camX * 0.65) % tw);
       if (ox > 0) ox -= tw;
       for (var x = ox; x < W + tw; x += tw) ctx.drawImage(bg, x, 0, tw, H);
-    } else {
-      var g = ctx.createLinearGradient(0, 0, 0, H);
-      g.addColorStop(0, '#ffd4a0'); g.addColorStop(1, '#c99b72');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
-
     ctx.save();
     ctx.translate(-Math.round(E.camX), 0);
-    ctx.fillStyle = 'rgba(54,34,18,0.20)';
-    ctx.fillRect(0, GY + 1, E.worldW, 3);
-
-    for (var i = 0; i < D.town.npcs.length; i++) {
-      drawTownNpc(ctx, D.town.npcs[i]);
-    }
+    ctx.fillStyle = 'rgba(54,34,18,0.20)'; ctx.fillRect(0, GY + 1, E.worldW, 3);
+    for (var i = 0; i < D.town.npcs.length; i++) drawTownNpc(ctx, D.town.npcs[i]);
     drawPortal(ctx, D.town.portalX, GY, true, '哀丽秘榭密林');
     ctx.restore();
   }
@@ -1428,201 +1286,109 @@
     var x = Math.round(n.x), y = GY;
     var isNear = (E.mode === 'town') && E.nearNpc && E.nearNpc.id === n.id;
     var bob = (n.id === 'auction' || n.id === 'gacha') ? Math.round(Math.sin(E.time * 3.2 + x * 0.02) * 2) : 0;
-
     drawShadow(ctx, x, y + 1, n.id === 'anvil' || n.id === 'shop' ? 48 : 34);
-
-    var keyMap = { anvil: 'town_forge', shop: 'town_shop', gacha: 'town_altar', auction: 'town_mimi', qin: 'town_qin' };
-    var spr = A2.img[keyMap[n.id]];
+    var map = { anvil: 'town_forge', shop: 'town_shop', gacha: 'town_altar', auction: 'town_mimi', qin: 'town_qin' };
+    var spr = A2.img[map[n.id]];
     if (spr) {
-      var sw = spr.naturalWidth || spr.width;
-      var sh = spr.naturalHeight || spr.height;
+      var sw = spr.naturalWidth || spr.width, sh = spr.naturalHeight || spr.height;
       ctx.drawImage(spr, Math.round(x - sw * 0.5), Math.round(y - sh + 2 + bob), sw, sh);
-      // 给铁匠炉与神兵祭坛加一点克制的动态暖光
-      if (n.id === 'anvil') {
-        var fGlow = 0.16 + 0.08 * Math.sin(E.time * 11);
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        var fg = ctx.createRadialGradient(x - 24, y - 16, 2, x - 24, y - 16, 24);
-        fg.addColorStop(0, 'rgba(255,176,72,' + fGlow + ')');
-        fg.addColorStop(1, 'rgba(255,110,20,0)');
-        ctx.fillStyle = fg; ctx.fillRect(x - 48, y - 40, 48, 48);
-        ctx.restore();
-        var smY = y - 88 - ((E.time * 14) % 18);
-        ctx.fillStyle = 'rgba(232,222,208,' + Math.max(0, 0.34 - ((E.time * 14) % 18) / 52) + ')';
-        ctx.fillRect(x - 28 + Math.sin(E.time * 3) * 3, smY, 6, 4);
-      } else if (n.id === 'gacha') {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        var sg = ctx.createRadialGradient(x, y - 66 + bob, 2, x, y - 66 + bob, 24);
-        sg.addColorStop(0, 'rgba(255,228,140,0.34)');
-        sg.addColorStop(1, 'rgba(255,190,60,0)');
-        ctx.fillStyle = sg; ctx.fillRect(x - 24, y - 90 + bob, 48, 48);
-        ctx.restore();
-      }
     }
-
     if (E.mode === 'title') return;
-
-    // 名称标牌（古典青铜底 + 象牙字）
     ctx.save();
-    ctx.font = 'bold 9px "Microsoft YaHei", sans-serif';
-    ctx.textAlign = 'center';
-    var ly = y - 96;
-    var label = n.name;
-    var tw2 = Math.max(54, label.length * 10 + 12);
+    ctx.font = 'bold 9px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+    var ly = y - 96, tw2 = Math.max(54, n.name.length * 10 + 12);
     ctx.fillStyle = isNear ? 'rgba(32,26,16,0.92)' : 'rgba(14,24,20,0.78)';
     ctx.fillRect(x - tw2 * 0.5, ly - 10, tw2, 13);
-    ctx.strokeStyle = isNear ? '#f2cf78' : '#8a6f40';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = isNear ? '#f2cf78' : '#8a6f40'; ctx.lineWidth = 1;
     ctx.strokeRect(x - tw2 * 0.5, ly - 10, tw2, 13);
     ctx.fillStyle = isNear ? '#fff4cc' : '#ede2c4';
-    ctx.fillText(label, x, ly);
-
+    ctx.fillText(n.name, x, ly);
     if (isNear) {
       var by = ly - 16 + Math.sin(E.time * 6) * 2;
-      ctx.fillStyle = 'rgba(14,36,30,0.95)';
-      ctx.fillRect(x - 24, by - 9, 48, 13);
-      ctx.strokeStyle = '#d8b468';
-      ctx.strokeRect(x - 24, by - 9, 48, 13);
-      ctx.fillStyle = '#ffeab0';
-      ctx.fillText('对话', x, by);
+      ctx.fillStyle = 'rgba(14,36,30,0.95)'; ctx.fillRect(x - 24, by - 9, 48, 13);
+      ctx.strokeStyle = '#d8b468'; ctx.strokeRect(x - 24, by - 9, 48, 13);
+      ctx.fillStyle = '#ffeab0'; ctx.fillText('对话', x, by);
     }
     ctx.restore();
   }
 
-  /* ---- 森林地下城场景（4 层视差滚动！） ---- */
-  function drawForestScene(ctx) {
-    // 第 1 层：远景幽暗密林（0.18× 视差）
-    var far = A2.img.bg_forest_far;
+  function drawDungeonScene(ctx) {
+    var bgKey = (E.dungeon && E.dungeon.bgKey) || 'bg_forest_far';
+    var far = A2.img[bgKey] || A2.img.bg_forest_far;
     if (far) {
       var fw = far.naturalWidth || far.width;
       var ox = -(Math.round(E.camX * 0.18) % fw);
       if (ox > 0) ox -= fw;
-      for (var x = ox; x < W + fw; x += fw) ctx.drawImage(far, x, -6, fw, H - 30);
-    } else {
-      ctx.fillStyle = '#141a2b'; ctx.fillRect(0, 0, W, H);
+      for (var x = ox; x < W + fw; x += fw) ctx.drawImage(far, x, -6, fw, H - 24);
     }
-
-    // 淡紫雾带过渡（拉开前景战斗主体与远景的对比！）
     var fogG = ctx.createLinearGradient(0, 175, 0, GY + 8);
     fogG.addColorStop(0, 'rgba(38,34,62,0)');
-    fogG.addColorStop(1, 'rgba(26,38,48,0.48)');
-    ctx.fillStyle = fogG;
-    ctx.fillRect(0, 175, W, GY - 167);
+    fogG.addColorStop(1, bgKey === 'bg_abyss_far' ? 'rgba(36,16,52,0.52)' : 'rgba(26,38,48,0.48)');
+    ctx.fillStyle = fogG; ctx.fillRect(0, 175, W, GY - 167);
 
-    // 第 2 层：中景粗大古树（0.55× 视差）
-    var tree = A2.img.prop_tree;
-    if (tree) {
-      var span = 410;
-      var tox = -(Math.round(E.camX * 0.55) % span);
+    if (bgKey === 'bg_forest_far' && A2.img.prop_tree) {
+      var tree = A2.img.prop_tree, span = 410, tox = -(Math.round(E.camX * 0.55) % span);
       if (tox > 0) tox -= span;
-      ctx.save();
-      ctx.globalAlpha = 0.72;
-      for (var tx = tox - 120; tx < W + span; tx += span) {
-        ctx.drawImage(tree, tx, GY - 270, 250, 276);
-      }
+      ctx.save(); ctx.globalAlpha = 0.72;
+      for (var tx = tox - 120; tx < W + span; tx += span) ctx.drawImage(tree, tx, GY - 270, 250, 276);
       ctx.restore();
     }
 
-    // 第 3 层：世界层道具 + 地面 + 台阶（1.0×）
     ctx.save();
     ctx.translate(-Math.round(E.camX), 0);
-
-    // 场景道具
     if (E.room && E.room.props) {
       for (var pi = 0; pi < E.room.props.length; pi++) {
-        var pr = E.room.props[pi];
-        var pim = A2.img['prop_' + pr.kind];
+        var pr = E.room.props[pi], pim = A2.img['prop_' + pr.kind];
         if (!pim) continue;
-        var pw = (pim.naturalWidth || pim.width) * pr.s;
-        var ph = (pim.naturalHeight || pim.height) * pr.s;
+        var pw = (pim.naturalWidth || pim.width) * pr.s, ph = (pim.naturalHeight || pim.height) * pr.s;
         if (pr.x + pw < E.camX - 40 || pr.x - pw > E.camX + W + 40) continue;
         ctx.drawImage(pim, Math.round(pr.x - pw * 0.5), Math.round(GY - ph + 8), Math.round(pw), Math.round(ph));
       }
     }
-
-    // 地面平铺（无缝苔藓草地 + 泥土岩石断面）
     var gr = A2.img.forest_ground;
     if (gr) {
-      var gw = gr.naturalWidth || gr.width;
-      var startX = Math.floor(E.camX / gw) * gw;
-      for (var gx = startX; gx < E.camX + W + gw; gx += gw) {
-        ctx.drawImage(gr, gx, GY - 14, gw, 80);
-      }
-    } else {
-      ctx.fillStyle = '#2d4d2c'; ctx.fillRect(0, GY, E.worldW, 60);
+      var gw = gr.naturalWidth || gr.width, startX = Math.floor(E.camX / gw) * gw;
+      for (var gx = startX; gx < E.camX + W + gw; gx += gw) ctx.drawImage(gr, gx, GY - 14, gw, 80);
     }
-
-    // 可跳上去的台阶平台（致敬原著 52 章「添上几格台阶」）
     if (E.room && E.room.platforms) {
       for (var li = 0; li < E.room.platforms.length; li++) {
-        var pl = E.room.platforms[li];
-        var lim = A2.img[pl.kind === 'stone' ? 'plat_stone' : 'plat_log'];
-        if (lim) {
-          ctx.drawImage(lim, pl.x, pl.y - 6, pl.w, pl.kind === 'stone' ? 42 : 36);
-        } else {
-          ctx.fillStyle = '#4c6650'; ctx.fillRect(pl.x, pl.y, pl.w, 10);
-        }
+        var pl = E.room.platforms[li], lim = A2.img[pl.kind === 'stone' ? 'plat_stone' : 'plat_log'];
+        if (lim) ctx.drawImage(lim, pl.x, pl.y - 6, pl.w, pl.kind === 'stone' ? 42 : 36);
       }
     }
-
-    // 切房光门
-    if (E.room && !E.room.isBossRoom) {
-      drawPortal(ctx, E.room.portalX, GY, E.portalOpen, E.portalOpen ? '下一房间' : '清敌开启');
-    }
-
+    if (E.room && !E.room.isBossRoom) drawPortal(ctx, E.room.portalX, GY, E.portalOpen, E.portalOpen ? '下一房间' : '清敌开启');
     ctx.restore();
   }
 
   function drawPortal(ctx, x, y, open, label) {
-    var im = A2.img.prop_portal;
-    var rx = Math.round(x);
+    var im = A2.img.prop_portal, rx = Math.round(x);
     ctx.save();
     if (!open) ctx.globalAlpha = 0.35;
-    if (im) {
-      var w = 104, h = 108;
-      ctx.drawImage(im, rx - w * 0.5, y - h + 6, w, h);
-    } else {
-      ctx.fillStyle = open ? '#58e8b8' : '#3a4a44';
-      ctx.fillRect(rx - 26, y - 82, 52, 82);
-    }
+    if (im) ctx.drawImage(im, rx - 52, y - 102, 104, 108);
     if (open) {
       ctx.globalCompositeOperation = 'lighter';
-      var pulse = 0.25 + 0.18 * Math.sin(E.time * 5);
       var gr = ctx.createRadialGradient(rx, y - 42, 6, rx, y - 42, 54);
-      gr.addColorStop(0, 'rgba(130,255,220,' + pulse + ')');
+      gr.addColorStop(0, 'rgba(130,255,220,' + (0.25 + 0.18 * Math.sin(E.time * 5)) + ')');
       gr.addColorStop(1, 'rgba(60,200,160,0)');
-      ctx.fillStyle = gr;
-      ctx.fillRect(rx - 54, y - 96, 108, 108);
+      ctx.fillStyle = gr; ctx.fillRect(rx - 54, y - 96, 108, 108);
     }
     ctx.restore();
-
     if (label) {
-      ctx.save();
-      ctx.font = 'bold 9px "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.lineWidth = 3; ctx.strokeStyle = '#041a12';
-      ctx.strokeText(label, rx, y - 106);
-      ctx.fillStyle = open ? '#a8ffe0' : '#96a6a0';
-      ctx.fillText(label, rx, y - 106);
+      ctx.save(); ctx.font = 'bold 9px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+      ctx.lineWidth = 3; ctx.strokeStyle = '#041a12'; ctx.strokeText(label, rx, y - 106);
+      ctx.fillStyle = open ? '#a8ffe0' : '#96a6a0'; ctx.fillText(label, rx, y - 106);
       ctx.restore();
     }
   }
 
   function drawShadow(ctx, x, y, w) {
-    ctx.save();
-    ctx.fillStyle = 'rgba(4,12,10,0.44)';
-    ctx.beginPath();
-    ctx.ellipse(Math.round(x), Math.round(y), Math.max(8, w), 5, 0, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.save(); ctx.fillStyle = 'rgba(4,12,10,0.44)';
+    ctx.beginPath(); ctx.ellipse(Math.round(x), Math.round(y), Math.max(8, w), 5, 0, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
 
-  /* ---- 玩家绘制（16 张精修关键帧 + 落地挤压 + 残影） ---- */
   function drawPlayer(ctx) {
-    var P = E.P;
-    if (!P) return;
-    // 阴影按离地高度缩放，跳跃落点一目了然！
+    var P = E.P, sh = sheets();
     var floorY = GY;
     if (E.room && E.room.platforms) {
       for (var i = 0; i < E.room.platforms.length; i++) {
@@ -1630,160 +1396,220 @@
         if (P.x >= pl.x + 8 && P.x <= pl.x + pl.w - 8 && P.y <= pl.y + 4) floorY = Math.min(floorY, pl.y);
       }
     }
-    var airH = Math.max(0, floorY - P.y);
-    drawShadow(ctx, P.x, floorY + 1, 22 - Math.min(12, airH * 0.14));
+    drawShadow(ctx, P.x, floorY + 1, 22 - Math.min(12, Math.max(0, floorY - P.y) * 0.14));
 
-    // 无敌闪烁
+    var sheet = sh.move, f = 0;
+    if (P.state === 'walk') f = 1 + (Math.floor(P.stateT * 7.5) % 3);
+    else if (P.state === 'run') f = 1 + (Math.floor(P.stateT * 12.5) % 3);
+    else if (P.state === 'jump') f = 4;
+    else if (P.state === 'fall') f = 5;
+    else if (P.state === 'dash') f = 1;
+    else if (P.state === 'atk1') { sheet = sh.atk; f = P.stateT < 0.065 ? 0 : 1; }
+    else if (P.state === 'atk2') { sheet = sh.atk; f = P.stateT < 0.06 ? 4 : 2; }
+    else if (P.state === 'atk3') { sheet = sh.atk; f = P.stateT < 0.095 ? 0 : 2; }
+    else if (P.state === 'air_atk') { sheet = sh.atk; f = P.stateT < 0.07 ? 3 : 1; }
+    else if (P.state === 'plunge') { sheet = sh.atk; f = 3; }
+    else if (P.state === 'skill1') { sheet = sh.atk; f = P.stateT < 0.26 ? 3 : 4; }
+    else if (P.state === 'skill2') { sheet = sh.atk; f = P.stateT < 0.11 ? 3 : 5; }
+    else if (P.state === 'ult') { sheet = sh.atk; f = P.stateT < 0.36 ? 3 : 5; }
+    else if (P.state === 'hurt') { sheet = sh.hit; f = 0; }
+    else if (P.state === 'airborne') { sheet = sh.hit; f = 1; }
+    else if (P.state === 'down' || P.state === 'dead') { sheet = sh.hit; f = 2; }
+    else if (P.state === 'getup') { sheet = sh.hit; f = 3; }
+
     var alpha = (P.invul > 0 && P.state !== 'dash' && Math.floor(E.time * 18) % 2 === 0) ? 0.55 : 1.0;
-    var sheet = 'hero_move', f = 0;
-    if (P.state === 'idle') { sheet = 'hero_move'; f = 0; }
-    else if (P.state === 'walk') {
-      sheet = 'hero_move';
-      f = 1 + (Math.floor(P.stateT * 7.5) % 3);
-    } else if (P.state === 'run') {
-      sheet = 'hero_move';
-      f = 1 + (Math.floor(P.stateT * 12.5) % 3);
-    } else if (P.state === 'jump') { sheet = 'hero_move'; f = 4; }
-    else if (P.state === 'fall') { sheet = 'hero_move'; f = 5; }
-    else if (P.state === 'dash') { sheet = 'hero_move'; f = 1; }
-    else if (P.state === 'atk1') {
-      sheet = 'hero_atk'; f = P.stateT < 0.065 ? 0 : 1;
-    } else if (P.state === 'atk2') {
-      sheet = 'hero_atk'; f = P.stateT < 0.06 ? 4 : 2;
-    } else if (P.state === 'atk3') {
-      sheet = 'hero_atk'; f = P.stateT < 0.095 ? 0 : 2;
-    } else if (P.state === 'air_atk') {
-      sheet = 'hero_atk'; f = P.stateT < 0.07 ? 3 : 1;
-    } else if (P.state === 'plunge') {
-      sheet = 'hero_atk'; f = 3;
-    } else if (P.state === 'skill1') {
-      sheet = 'hero_atk'; f = P.stateT < 0.26 ? 3 : 4;
-    } else if (P.state === 'skill2') {
-      sheet = 'hero_atk'; f = P.stateT < 0.11 ? 3 : 5;
-    } else if (P.state === 'ult') {
-      sheet = 'hero_atk'; f = P.stateT < 0.22 ? 3 : 5;
-    } else if (P.state === 'hurt') { sheet = 'hero_hit'; f = 0; }
-    else if (P.state === 'airborne') { sheet = 'hero_hit'; f = 1; }
-    else if (P.state === 'down' || P.state === 'dead') { sheet = 'hero_hit'; f = 2; }
-    else if (P.state === 'getup') { sheet = 'hero_hit'; f = 3; }
-
-    var breathe = (P.state === 'idle') ? Math.sin(E.time * 3.1) * 0.016 : 0;
+    var breathe = (P.state === 'idle') ? Math.sin(E.time * 3.1) * 0.015 : 0;
     var sq = P.squash * 0.08;
-    var sx = 1 + sq * 0.7 - breathe * 0.4;
-    var sy = 1 - sq + breathe;
-
-    A2.drawFrame(ctx, sheet, f, P.x, P.y, P.facing, {
-      scaleX: sx, scaleY: sy, alpha: alpha, white: P.flash > 0.02
-    });
+    A2.drawFrame(ctx, sheet, f, P.x, P.y, P.facing, { scaleX: 1 + sq * 0.7 - breathe * 0.4, scaleY: 1 - sq + breathe, alpha: alpha, white: P.flash > 0.02 });
   }
 
-  /* ---- 怪物绘制（3 套独立外形与动作帧 + 霸体条 + 预警红区） ---- */
   function drawMobs(ctx) {
     for (var i = 0; i < E.mobs.length; i++) {
       var m = E.mobs[i];
-      var airH = Math.max(0, GY - m.y);
-      drawShadow(ctx, m.x, GY + 1, (m.def.isElite ? 34 : 22) - Math.min(12, airH * 0.12));
-
-      // 精英重劈 / 冲锋前摇红色地面预警带！
+      drawShadow(ctx, m.x, GY + 1, (m.def.isElite ? 34 : 22) - Math.min(12, Math.max(0, GY - m.y) * 0.12));
       if (m.alive && m.state === 'wind') {
         var wt = (m.type === 'elite' && m.atkMode === 'charge') ? 0.56 : m.def.windTime;
         var ratio = Math.min(1, m.stateT / wt);
         ctx.save();
-        if (m.type === 'elite') {
-          var rx = m.atkMode === 'charge' ? 190 : 122;
+        var rx = m.type === 'elite' ? (m.atkMode === 'charge' ? 190 : 122) : (m.type === 'rush' ? 74 : 0);
+        if (rx > 0) {
           var x0 = m.facing > 0 ? m.x : m.x - rx;
-          ctx.fillStyle = 'rgba(255,58,86,' + (0.14 + ratio * 0.24) + ')';
-          ctx.fillRect(x0, GY - 8, rx, 10);
-          ctx.fillStyle = 'rgba(255,140,150,0.85)';
-          ctx.fillRect(x0, GY - 8, rx * ratio, 2);
-        } else if (m.type === 'rush') {
-          var x0r = m.facing > 0 ? m.x : m.x - 74;
-          ctx.fillStyle = 'rgba(255,80,98,' + (0.16 + ratio * 0.22) + ')';
-          ctx.fillRect(x0r, GY - 5, 74, 6);
+          ctx.fillStyle = 'rgba(255,58,86,' + (0.14 + ratio * 0.24) + ')'; ctx.fillRect(x0, GY - 7, rx, 9);
+          ctx.fillStyle = 'rgba(255,140,150,0.85)'; ctx.fillRect(x0, GY - 7, rx * ratio, 2);
         }
         ctx.restore();
       }
-
-      var f = 0;
-      if (m.state === 'move') f = (Math.floor(m.animT * (m.type === 'rush' ? 7 : 3.5)) % 2);
-      else if (m.state === 'wind') f = 2;
-      else if (m.state === 'atk') f = 3;
-      else if (m.state === 'rec') f = 3;
-      else if (m.state === 'hurt' || m.state === 'airborne' || m.state === 'down') f = 2;
-      else f = 0;
-
+      var f = m.state === 'move' ? (Math.floor(m.animT * (m.type === 'rush' ? 7 : 3.5)) % 2) : m.state === 'wind' ? 2 : (m.state === 'atk' || m.state === 'rec') ? 3 : 0;
       var alpha = m.alive ? 1 : Math.max(0, m.dyingT / 0.55);
       var shake = m.hitShake > 0 ? Math.sin(E.time * 90) * 2.5 : 0;
-      var bob = (m.type === 'caster' && m.alive) ? Math.sin(m.animT * 3.8) * 3.5 : 0;
       var rot = (!m.alive || m.state === 'down') ? (-m.facing * 0.58) : (m.state === 'airborne' ? -m.facing * 0.25 : 0);
-      var dyOff = (!m.alive || m.state === 'down') ? -10 : bob;
+      A2.drawFrame(ctx, m.def.sheet, f, m.x + shake, m.y + ((!m.alive || m.state === 'down') ? -10 : 0), m.facing, { alpha: alpha, white: m.flash > 0.015, rot: rot });
 
-      A2.drawFrame(ctx, m.def.sheet, f, m.x + shake, m.y + dyOff, m.facing, {
-        alpha: alpha, white: m.flash > 0.015, rot: rot
-      });
-
-      // 前摇红/紫闪光提示（破招窗口！）
-      if (m.alive && m.state === 'wind') {
-        ctx.save();
-        ctx.fillStyle = m.type === 'caster' ? '#e59aff' : '#ff687c';
-        ctx.globalAlpha = 0.65 + 0.35 * Math.sin(E.time * 32);
-        var fy = m.y - m.def.hh - 6;
-        ctx.beginPath(); ctx.arc(m.x + m.facing * 12, fy, 4.5, 0, Math.PI * 2); ctx.fill();
-        ctx.restore();
-      }
-
-      // 头顶血条 + 霸体条
       if (m.alive && !m.def.isElite) {
         var bw = 42, bh = 4, bx = m.x - bw * 0.5, by = m.y - m.def.hh - 10;
         ctx.fillStyle = 'rgba(6,4,12,0.8)'; ctx.fillRect(bx - 1, by - 1, bw + 2, bh + 2);
         ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, bw * (m.hpTrail / m.maxHp), bh);
-        ctx.fillStyle = m.type === 'caster' ? '#cc7eff' : '#ff647d';
+        ctx.fillStyle = m.slowT > 0 ? '#b88aff' : (m.type === 'caster' ? '#cc7eff' : '#ff647d');
         ctx.fillRect(bx, by, bw * (m.hp / m.maxHp), bh);
       }
     }
   }
 
-  /* ---- 刀光 / 残影 / 投射物 / 掉落 / 特效 ---- */
+  /* ---- 职业专属奥义震撼演出 ---- */
+  function drawUltFx(ctx) {
+    if (!E.ultFx) return;
+    var u = E.ultFx, p = u.t / u.life;
+    ctx.save();
+    // 暗幕聚焦（不靠刺眼大白屏！）
+    ctx.fillStyle = u.kind === 'dragon_bloom'
+      ? 'rgba(18,8,32,' + (Math.sin(Math.min(1, p) * Math.PI) * 0.52) + ')'
+      : 'rgba(14,10,6,' + (Math.sin(Math.min(1, p) * Math.PI) * 0.45) + ')';
+    ctx.fillRect(E.camX - 40, -20, W + 80, H + 40);
+
+    if (u.kind === 'dawn_sword') {
+      // 负世剑士：黎明太阳巨剑劈落 + 棱面刃光 + 地裂金纹冲击波！
+      var dropT = Math.min(1, u.t / 0.36);
+      var sy = -220 + Math.pow(dropT, 2.2) * (GY + 210);
+      var tx = u.x + u.facing * 135;
+      ctx.save();
+      ctx.translate(tx, Math.min(GY + 6, sy));
+      ctx.rotate(u.facing * 0.12);
+      // 外辉光
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.fillStyle = 'rgba(255,204,82,0.34)';
+      ctx.beginPath(); ctx.moveTo(-30, -246); ctx.lineTo(30, -246); ctx.lineTo(28, -16); ctx.lineTo(0, 38); ctx.lineTo(-28, -16); ctx.closePath(); ctx.fill();
+      ctx.restore();
+      // 刃体（双坡度金属高光 + 金色脊线）
+      ctx.fillStyle = '#d49a38';
+      ctx.beginPath(); ctx.moveTo(-19, -240); ctx.lineTo(0, -240); ctx.lineTo(0, 26); ctx.lineTo(-19, -18); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath(); ctx.moveTo(0, -240); ctx.lineTo(19, -240); ctx.lineTo(19, -18); ctx.lineTo(0, 26); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#8a5d1c'; ctx.fillRect(-3, -238, 6, 232);
+      ctx.fillStyle = '#fffdf0'; ctx.fillRect(-1, -236, 2, 224);
+      // 太阳翼十字护手 + 宝石
+      ctx.fillStyle = '#b9832c'; ctx.beginPath(); ctx.moveTo(-52, -244); ctx.lineTo(-16, -252); ctx.lineTo(16, -252); ctx.lineTo(52, -244); ctx.lineTo(44, -233); ctx.lineTo(0, -230); ctx.lineTo(-44, -233); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f5d27a'; ctx.fillRect(-40, -244, 80, 5);
+      ctx.fillStyle = '#fff2b0'; ctx.beginPath(); ctx.arc(0, -241, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#754e1d'; ctx.fillRect(-6, -290, 12, 40);
+      ctx.fillStyle = '#f2ca68'; ctx.beginPath(); ctx.arc(0, -294, 8, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+      if (u.t >= 0.36) {
+        var rP = (u.t - 0.36) / 0.68;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        // 地面裂痕与金光冲击弧
+        ctx.strokeStyle = 'rgba(255,222,120,' + Math.max(0, 0.92 * (1 - rP)) + ')';
+        ctx.lineWidth = Math.max(1, 5 * (1 - rP));
+        for (var cr = -3; cr <= 3; cr++) {
+          ctx.beginPath();
+          ctx.moveTo(tx, GY);
+          ctx.lineTo(tx + cr * 46 * rP, GY + (cr % 2 === 0 ? 5 : -10 * (1 - rP)));
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255,244,190,' + Math.max(0, 0.95 * (1 - rP)) + ')';
+        ctx.lineWidth = Math.max(1, 7 * (1 - rP));
+        ctx.beginPath(); ctx.arc(tx, GY - 6, 20 + rP * 195, Math.PI, 0); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,196,74,' + Math.max(0, 0.65 * (1 - rP)) + ')';
+        ctx.lineWidth = Math.max(1, 16 * (1 - rP));
+        ctx.beginPath(); ctx.arc(tx, GY - 6, 10 + rP * 130, Math.PI, 0); ctx.stroke();
+        ctx.restore();
+      }
+    } else {
+      // 冥镰使：背后骸骨巨龙咆哮 + 从龙口向前横扫的紫黑冥火锥焰！
+      var drg = A2.img.cas_dragon;
+      if (drg) {
+        ctx.save();
+        ctx.globalAlpha = Math.sin(Math.min(1, p) * Math.PI) * 0.96;
+        ctx.translate(u.x + u.facing * 8, GY - 112 - (1 - p) * 12);
+        ctx.scale(u.facing, 1);
+        ctx.drawImage(drg, -130, -90, 260, 165);
+        ctx.restore();
+      }
+      if (u.t >= 0.28) {
+        var bP = Math.min(1, (u.t - 0.28) / 0.65);
+        var fade = Math.max(0, 1 - Math.max(0, (bP - 0.55) / 0.45));
+        var mx = u.x + u.facing * 62;
+        var my = GY - 110;
+        var len = 60 + bP * 290;
+        var ex = mx + u.facing * len;
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = fade;
+        // 锥形紫黑冥火外焰
+        var gr = ctx.createLinearGradient(mx, my, ex, GY - 10);
+        gr.addColorStop(0, 'rgba(255,220,255,0.95)');
+        gr.addColorStop(0.32, 'rgba(196,94,255,0.82)');
+        gr.addColorStop(0.85, 'rgba(130,36,220,0.48)');
+        gr.addColorStop(1, 'rgba(80,10,140,0)');
+        ctx.fillStyle = gr;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 10);
+        ctx.lineTo(ex, GY - 98 - bP * 18);
+        ctx.lineTo(ex + u.facing * 18, GY + 4);
+        ctx.lineTo(mx, my + 12);
+        ctx.closePath();
+        ctx.fill();
+        // 内芯炽白紫芒
+        ctx.fillStyle = 'rgba(255,232,255,' + (0.7 * fade) + ')';
+        ctx.beginPath();
+        ctx.moveTo(mx, my - 4);
+        ctx.lineTo(mx + u.facing * len * 0.85, GY - 60);
+        ctx.lineTo(mx + u.facing * len * 0.85, GY - 28);
+        ctx.lineTo(mx, my + 5);
+        ctx.closePath();
+        ctx.fill();
+        // 沿地面奔涌的幽冥火星舌
+        for (var fl = 0; fl < 7; fl++) {
+          var fp = (fl + 0.5) / 7;
+          var fx = mx + u.facing * (len * fp);
+          var fy = GY - 6 - Math.abs(Math.sin(E.time * 18 + fl * 1.4)) * 26;
+          ctx.fillStyle = fl % 2 === 0 ? '#ffd0ff' : '#c06aff';
+          ctx.beginPath(); ctx.arc(fx, fy, 7 + (1 - fp) * 5, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  function drawFlowerZones(ctx) {
+    for (var i = 0; i < E.flowerZones.length; i++) {
+      var z = E.flowerZones[i];
+      var al = Math.min(1, (z.life - z.t) * 1.4) * 0.72;
+      ctx.save(); ctx.globalAlpha = al;
+      ctx.fillStyle = '#3d1658'; ctx.fillRect(z.x - z.w * 0.5, GY - 5, z.w, 10);
+      for (var k = 0; k < 10; k++) {
+        var fx = z.x - z.w * 0.46 + (k / 9) * z.w * 0.92;
+        var fy = GY - 6 - Math.abs(Math.sin(E.time * 3.5 + k)) * 14;
+        ctx.fillStyle = k % 2 === 0 ? '#d88aff' : '#ffa2d8';
+        ctx.fillRect(fx - 3, fy - 3, 6, 6);
+        ctx.fillStyle = '#fff5ff'; ctx.fillRect(fx - 1, fy - 1, 2, 2);
+      }
+      ctx.restore();
+    }
+  }
+
   function drawAfters(ctx) {
     for (var i = 0; i < E.afters.length; i++) {
       var a = E.afters[i];
-      var al = 0.38 * (1 - a.t / a.life);
-      A2.drawFrame(ctx, a.sheet, a.f, a.x, a.y, a.facing, { alpha: al, white: true });
+      A2.drawFrame(ctx, a.sheet, a.f, a.x, a.y, a.facing, { alpha: 0.36 * (1 - a.t / a.life), white: true });
     }
   }
 
   function drawSlashes(ctx) {
     for (var i = 0; i < E.slashes.length; i++) {
-      var s = E.slashes[i];
-      var p = s.t / s.life;
-      var al = Math.max(0, 1 - p);
-      ctx.save();
-      ctx.translate(s.x, s.y);
-      ctx.scale(s.facing, 1);
-      ctx.globalAlpha = al;
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.lineCap = 'round';
-
+      var s = E.slashes[i], p = s.t / s.life, al = Math.max(0, 1 - p);
+      ctx.save(); ctx.translate(s.x, s.y); ctx.scale(s.facing, 1);
+      ctx.globalAlpha = al; ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       if (s.kind === 'horiz') {
-        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 14;
-        ctx.beginPath(); ctx.arc(4, 6, 62 + p * 8, -0.58, 0.56); ctx.stroke();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = (1 - p) * 6;
-        ctx.beginPath(); ctx.arc(4, 6, 62 + p * 8, -0.45, 0.45); ctx.stroke();
-      } else if (s.kind === 'up') {
-        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 15;
-        ctx.beginPath(); ctx.arc(8, 2, 60 + p * 10, 0.72, -1.05, true); ctx.stroke();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = (1 - p) * 6;
-        ctx.beginPath(); ctx.arc(8, 2, 60 + p * 10, 0.55, -0.9, true); ctx.stroke();
-      } else if (s.kind === 'heavy_up') {
-        ctx.strokeStyle = '#ffbf40'; ctx.lineWidth = (1 - p) * 20;
-        ctx.beginPath(); ctx.arc(6, 4, 72 + p * 12, 0.9, -1.35, true); ctx.stroke();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = (1 - p) * 8;
-        ctx.beginPath(); ctx.arc(6, 4, 72 + p * 12, 0.7, -1.2, true); ctx.stroke();
+        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 14; ctx.beginPath(); ctx.arc(4, 6, 62 + p * 8, -0.58, 0.56); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = (1 - p) * 6; ctx.beginPath(); ctx.arc(4, 6, 62 + p * 8, -0.45, 0.45); ctx.stroke();
+      } else if (s.kind === 'up' || s.kind === 'heavy_up') {
+        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * (s.kind === 'heavy_up' ? 20 : 15); ctx.beginPath(); ctx.arc(6, 3, (s.kind === 'heavy_up' ? 72 : 60) + p * 10, 0.8, -1.25, true); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = (1 - p) * 6; ctx.beginPath(); ctx.arc(6, 3, (s.kind === 'heavy_up' ? 72 : 60) + p * 10, 0.65, -1.0, true); ctx.stroke();
       } else if (s.kind === 'slam') {
-        ctx.strokeStyle = '#ffd95e'; ctx.lineWidth = (1 - p) * 18;
-        ctx.beginPath(); ctx.arc(2, 18, 66 + p * 14, -1.5, 0.35); ctx.stroke();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = (1 - p) * 7;
-        ctx.beginPath(); ctx.arc(2, 18, 66 + p * 14, -1.2, 0.25); ctx.stroke();
+        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 18; ctx.beginPath(); ctx.arc(2, 18, 66 + p * 14, -1.5, 0.35); ctx.stroke();
       }
       ctx.restore();
     }
@@ -1791,29 +1617,14 @@
 
   function drawWavesFx(ctx) {
     for (var i = 0; i < E.wavesFx.length; i++) {
-      var w = E.wavesFx[i];
-      var p = w.t / w.life;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = Math.max(0, 1 - p);
-      if (w.pillar) {
-        // 专武极境光柱
-        var x0 = w.dir > 0 ? w.x : w.x - w.w;
-        var gr = ctx.createLinearGradient(0, 0, 0, GY);
-        gr.addColorStop(0, 'rgba(255,235,140,0.0)');
-        gr.addColorStop(0.6, w.col);
-        gr.addColorStop(1, '#ffffff');
-        ctx.fillStyle = gr;
-        ctx.fillRect(x0 + (1 - p) * 8, 0, w.w * (0.35 + p * 0.65), GY + 4);
-      } else {
-        // 地面金色裂地冲击波
-        var gx0 = w.dir > 0 ? w.x - 16 : w.x - w.w + 16;
-        ctx.fillStyle = w.col;
-        for (var k = 0; k < 5; k++) {
-          var sx = gx0 + (k / 5) * w.w + (w.dir > 0 ? p * 18 : -p * 18);
-          var sh = (1 - p) * (36 - Math.abs(k - 2) * 6);
-          ctx.fillRect(sx, w.y - sh, 14, sh + 4);
-        }
+      var w = E.wavesFx[i], p = w.t / w.life;
+      ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, 1 - p);
+      var gx0 = w.dir > 0 ? w.x - 16 : w.x - w.w + 16;
+      ctx.fillStyle = w.col;
+      for (var k = 0; k < 5; k++) {
+        var sx = gx0 + (k / 5) * w.w + (w.dir > 0 ? p * 18 : -p * 18);
+        var sh = (1 - p) * (36 - Math.abs(k - 2) * 6);
+        ctx.fillRect(sx, w.y - sh, 14, sh + 4);
       }
       ctx.restore();
     }
@@ -1822,32 +1633,23 @@
   function drawProjs(ctx) {
     for (var i = 0; i < E.projs.length; i++) {
       var p = E.projs[i];
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
       if (p.from === 'player') {
-        // 黎明剑气（弯月金芒！）
-        ctx.translate(p.x, p.y);
-        ctx.scale(p.vx >= 0 ? 1 : -1, 1);
-        ctx.strokeStyle = '#ffd95e'; ctx.lineWidth = 10;
-        ctx.beginPath(); ctx.arc(-10, 0, 26, -0.95, 0.95); ctx.stroke();
-        ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
-        ctx.beginPath(); ctx.arc(-8, 0, 26, -0.8, 0.8); ctx.stroke();
+        ctx.translate(p.x, p.y); ctx.scale(p.vx >= 0 ? 1 : -1, 1);
+        if (p.kind === 'dragon') {
+          ctx.fillStyle = '#a83eff'; ctx.beginPath(); ctx.ellipse(0, 0, 32, 18, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#ffd6ff'; ctx.beginPath(); ctx.ellipse(6, 0, 16, 8, 0, 0, Math.PI * 2); ctx.fill();
+        } else {
+          ctx.strokeStyle = '#ffd95e'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(-10, 0, 26, -0.95, 0.95); ctx.stroke();
+          ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-8, 0, 26, -0.8, 0.8); ctx.stroke();
+        }
       } else if (p.from === 'mob_wave') {
-        // 精英贴地紫黑月牙震波（清晰锋利，引导跳跃躲避！）
-        ctx.translate(p.x, p.y + 8);
-        ctx.scale(p.vx >= 0 ? 1 : -1, 1);
-        ctx.fillStyle = '#7e28cc';
-        ctx.beginPath(); ctx.moveTo(-20, 0); ctx.quadraticCurveTo(4, -28, 22, 0); ctx.quadraticCurveTo(2, -10, -20, 0); ctx.fill();
-        ctx.fillStyle = '#e496ff';
-        ctx.beginPath(); ctx.moveTo(-14, -2); ctx.quadraticCurveTo(4, -21, 17, -2); ctx.quadraticCurveTo(2, -9, -14, -2); ctx.fill();
-        ctx.fillStyle = '#fff5ff';
-        ctx.fillRect(-4, -12, 10, 3);
+        ctx.translate(p.x, p.y + 8); ctx.scale(p.vx >= 0 ? 1 : -1, 1);
+        ctx.fillStyle = '#7e28cc'; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.quadraticCurveTo(4, -28, 22, 0); ctx.quadraticCurveTo(2, -10, -20, 0); ctx.fill();
+        ctx.fillStyle = '#e496ff'; ctx.beginPath(); ctx.moveTo(-14, -2); ctx.quadraticCurveTo(4, -21, 17, -2); ctx.quadraticCurveTo(2, -9, -14, -2); ctx.fill();
       } else {
-        // 蚀雾法师紫球
-        ctx.fillStyle = '#c86aff';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
-        ctx.fillStyle = '#fff0ff';
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#c86aff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#fff0ff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
     }
@@ -1855,18 +1657,14 @@
 
   function drawLoots(ctx) {
     for (var i = 0; i < E.loots.length; i++) {
-      var l = E.loots[i];
-      var by = l.y - 6 + Math.sin(l.bob) * 2.5;
-      if (l.pinkBeam) {
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        var gr = ctx.createLinearGradient(0, l.y - 190, 0, l.y);
-        gr.addColorStop(0, 'rgba(255,150,220,0)');
-        gr.addColorStop(1, 'rgba(255,150,220,0.85)');
-        ctx.fillStyle = gr;
-        ctx.fillRect(l.x - 9, l.y - 190, 18, 190);
-        ctx.restore();
-      }
+      var l = E.loots[i], by = l.y - 6 + Math.sin(l.bob) * 2.5;
+      var bc = l.beam === 'pink' ? 'rgba(255,150,220,0.82)' : l.beam === 'purple' ? 'rgba(186,120,255,0.62)' : 'rgba(120,200,255,0.40)';
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var bh = l.beam === 'pink' ? 170 : l.beam === 'purple' ? 100 : 54;
+      var gr = ctx.createLinearGradient(0, l.y - bh, 0, l.y);
+      gr.addColorStop(0, 'rgba(0,0,0,0)'); gr.addColorStop(1, bc);
+      ctx.fillStyle = gr; ctx.fillRect(l.x - 8, l.y - bh, 16, bh);
+      ctx.restore();
       ctx.fillStyle = '#081814'; ctx.fillRect(l.x - 5, by - 5, 10, 10);
       ctx.fillStyle = l.col; ctx.fillRect(l.x - 4, by - 4, 8, 8);
       ctx.fillStyle = '#fff'; ctx.fillRect(l.x - 2, by - 2, 3, 3);
@@ -1875,37 +1673,28 @@
 
   function drawParts(ctx) {
     for (var i = 0; i < E.parts.length; i++) {
-      var pt = E.parts[i];
-      ctx.globalAlpha = Math.max(0, 1 - pt.t / pt.life);
-      ctx.fillStyle = pt.col;
-      ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.sz, pt.sz);
+      var pt = E.parts[i]; ctx.globalAlpha = Math.max(0, 1 - pt.t / pt.life);
+      ctx.fillStyle = pt.col; ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.sz, pt.sz);
     }
     ctx.globalAlpha = 1;
   }
 
   function drawTexts(ctx) {
-    ctx.save();
-    ctx.textAlign = 'center';
+    ctx.save(); ctx.textAlign = 'center';
     for (var i = 0; i < E.texts.length; i++) {
-      var tx = E.texts[i];
-      var al = Math.max(0, 1 - Math.pow(tx.t / tx.life, 2));
-      ctx.globalAlpha = al;
+      var tx = E.texts[i]; ctx.globalAlpha = Math.max(0, 1 - Math.pow(tx.t / tx.life, 2));
       ctx.font = 'bold ' + Math.round(11 * tx.s) + 'px "Microsoft YaHei", sans-serif';
-      ctx.lineWidth = 3;
-      ctx.strokeStyle = 'rgba(12,6,18,0.9)';
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(12,6,18,0.9)';
       ctx.strokeText(tx.text, Math.round(tx.x), Math.round(tx.y));
-      ctx.fillStyle = tx.col;
-      ctx.fillText(tx.text, Math.round(tx.x), Math.round(tx.y));
+      ctx.fillStyle = tx.col; ctx.fillText(tx.text, Math.round(tx.x), Math.round(tx.y));
     }
     ctx.restore();
   }
 
   function drawMotes(ctx) {
     for (var i = 0; i < E.motes.length; i++) {
-      var m = E.motes[i];
-      ctx.globalAlpha = 0.3 + 0.4 * Math.sin(E.time * 2.5 + m.ph);
-      ctx.fillStyle = m.col;
-      ctx.fillRect(Math.round(m.x), Math.round(m.y), m.sz, m.sz);
+      var m = E.motes[i]; ctx.globalAlpha = 0.3 + 0.4 * Math.sin(E.time * 2.5 + m.ph);
+      ctx.fillStyle = m.col; ctx.fillRect(Math.round(m.x), Math.round(m.y), m.sz, m.sz);
     }
     ctx.globalAlpha = 1;
   }
