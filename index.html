@@ -1,104 +1,163 @@
 <!doctype html>
-<html lang="zh-CN" class="orient-portrait">
+<html lang="zh-CN">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#061a14">
+<meta name="theme-color" content="#041510">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="format-detection" content="telephone=no">
-<meta name="description" content="《翁法罗斯战记》1.2 逐火地下城 · 多区域平安区与危险深渊完整版（免费同人福利小游戏，无任何真实充值入口）">
-<title>翁法罗斯战记 1.2 · 逐火地下城</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23061a14'/%3E%3Cpath d='M16 4c7 0 12 5 12 12S23 28 16 28 4 23 4 16 9 4 16 4z' fill='%235fe3b0'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/style.css?v=1.2.8">
-<link rel="stylesheet" href="css/v11.css?v=1.2.8">
+<meta name="description" content="《翁法罗斯战记 2.0》纯2D横版卷轴动作RPG样板 · 千夜浮梦叶免费同人福利小游戏">
+<title>翁法罗斯战记 2.0 · 逐火横版</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%23041510'/%3E%3Cpath d='M16 4c7 0 12 5 12 12S23 28 16 28 4 23 4 16 9 4 16 4z' fill='%235fe3b0'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="css/v11.css?v=2.0.2">
+<link rel="stylesheet" href="css/v2.css?v=2.0.2">
 </head>
 <body>
-<div id="app">
-  <div class="device">
-    <div class="device-top">
-      <div class="brand"><span class="brand-leaf">◈</span><span class="brand-name">千夜浮梦叶</span></div>
-      <div class="gauges">
-        <div class="gauge clickable" id="gaugePhoto" title="点击晒太阳补充光合蓄能"><span class="g-ico">☀</span>
-          <div class="g-track"><i id="photoBar" style="width:100%"></i></div>
-          <span class="g-txt" id="photoTxt">光合 100%</span>
-        </div>
-        <div class="gauge fat clickable" id="gaugeFatigue" title="每日疲劳值（出征/采集消耗，可在杂货摊买蜜麦疲劳药恢复）"><span class="g-ico">✧</span>
-          <div class="g-track"><i id="fatigueBar" style="width:100%"></i></div>
-          <span class="g-txt" id="fatigueTxt">疲劳 100%</span>
-        </div>
-      </div>
-      <button class="mute-btn" id="btnMute" type="button" title="8-bit 音效开关">♪</button>
-    </div>
+<div id="v2App">
+  <div id="v2Viewport">
+    <canvas id="v2Canvas" width="640" height="360"></canvas>
 
-    <div class="device-body">
-      <div class="screen-shell folded" id="screenShell">
-        <canvas id="stage" width="1280" height="720"></canvas>
-
-        <div class="overlay" id="overlay">
-          <div class="panel" id="panel"></div>
-        </div>
-
-        <div class="toast" id="toast"></div>
-        <div class="screen-gloss"></div>
-
-        <div class="boot" id="boot">
-          <div class="boot-leaf">
-            <svg viewBox="0 0 72 72" width="74" height="74" aria-hidden="true">
-              <defs>
-                <linearGradient id="leafGrad" x1="0" y1="0" x2="1" y2="1">
-                  <stop offset="0" stop-color="#c9ffe9"/>
-                  <stop offset="0.45" stop-color="#57e0ae"/>
-                  <stop offset="1" stop-color="#1d7d5f"/>
-                </linearGradient>
-              </defs>
-              <path d="M36 5C52 14 62 27 62 40c0 16-11 27-26 27S10 56 10 40C10 27 20 14 36 5z"
-                    fill="none" stroke="url(#leafGrad)" stroke-width="2.4"/>
-              <path d="M36 9V64" stroke="url(#leafGrad)" stroke-width="1.4" opacity=".8"/>
-              <path d="M36 22L21 33M36 30L20 43M36 22L51 33M36 30L52 43M36 40L26 51M36 40L46 51"
-                    stroke="url(#leafGrad)" stroke-width="1" opacity=".55"/>
-              <circle cx="36" cy="9" r="2.4" fill="#eafff8"/>
-            </svg>
-          </div>
-          <div class="boot-hint" id="bootHint">翡翠固光正在汇聚…</div>
-          <div class="boot-prog"><i id="bootBar"></i></div>
-        </div>
-      </div>
-
-      <div class="pad pad-left" id="padLeft">
-        <div class="stick-wrap">
-          <div class="stick-base" id="stickBase">
-            <div class="stick-knob" id="stickKnob"></div>
+    <div id="v2Overlay">
+      <!-- HUD（城镇与地下城激活） -->
+      <div class="v2-hud" id="v2Hud">
+        <div class="hud-tl">
+          <div class="hud-avatar" aria-hidden="true"></div>
+          <div class="hud-bars">
+            <div class="hud-name-row"><b>负世剑士</b><span>Lv.1 · <i class="coin-dot"></i><span id="hudCoins">3600</span></span></div>
+            <div class="hud-bar hp"><i id="hudHpBar" style="width:100%"></i><em id="hudHpTxt">150/150</em></div>
+            <div class="hud-bar rage" id="hudRageWrap"><i id="hudRageBar" style="width:0%"></i><em id="hudRageTxt">怒气 0%</em></div>
+            <div class="hud-micro"><span id="hudPhoto">☀ 光合 100%</span><span id="hudFatigue">✧ 疲劳 100%</span></div>
           </div>
         </div>
-        <span class="pad-label">移动</span>
-        <div class="wasd" aria-hidden="true"><i>W</i><i>A</i><i>S</i><i>D</i></div>
+
+        <div class="hud-boss" id="hudBoss">
+          <div class="hud-boss-head"><b id="hudBossName">裂甲黑潮重甲兵</b><span id="hudBossHpTxt">620/620</span></div>
+          <div class="hud-boss-hp"><i id="hudBossHpBar" style="width:100%"></i></div>
+          <div class="hud-boss-armor" id="hudBossArmor"><i id="hudBossArmorBar" style="width:100%"></i></div>
+        </div>
+
+        <div class="hud-tr">
+          <div class="hud-tools">
+            <button class="hud-btn" id="btnMenu" type="button">☰ 菜单</button>
+            <button class="hud-btn" id="btnMute" type="button" title="音效开关">♪</button>
+            <button class="hud-btn" id="btnFs" type="button" title="全屏切换">⛶</button>
+          </div>
+          <div class="hud-quest">
+            <b id="hudZone">奥赫玛平安街市</b>
+            <span id="hudQuest">向左/右漫步交易，右端光门出征密林</span>
+          </div>
+        </div>
+
+        <div class="hud-combo" id="hudCombo">
+          <b id="hudComboNum">2 HIT!</b>
+          <span>COMBO</span>
+        </div>
+
+        <!-- 左下：纯左右双大圆钮（双击奔跑） -->
+        <div class="touch-left">
+          <button class="mv-btn" data-v2key="left" type="button" aria-label="向左">◀</button>
+          <button class="mv-btn" data-v2key="right" type="button" aria-label="向右">▶</button>
+        </div>
+
+        <!-- 底部居中：快捷栏 -->
+        <div class="hud-quick">
+          <button class="qslot" id="qHp" type="button" title="止血红药 [1]"><span>1</span>🧪<b id="qHpCnt">3</b></button>
+          <button class="qslot" id="qFat" type="button" title="蜜麦疲劳药 [2]"><span>2</span>🍯<b id="qFatCnt">2</b></button>
+          <button class="qslot" id="qBag" type="button" title="装备与行囊">🎒</button>
+          <button class="qslot" id="qDmg" type="button" title="开关伤害数字（检验招式可读性）">🔢</button>
+        </div>
+
+        <!-- 右下：街机弧形技能键 -->
+        <div class="touch-right" id="touchRight">
+          <button class="act-btn act-jump" data-v2key="jump" type="button"><b>K</b><span>跳跃</span></button>
+          <button class="act-btn act-atk" data-v2key="atk" type="button"><b>J</b><span>普攻</span></button>
+          <button class="act-btn act-s1" id="btnS1" data-v2key="s1" type="button"><b>U</b><span>重劈</span><em></em></button>
+          <button class="act-btn act-s2" id="btnS2" data-v2key="s2" type="button"><b>I</b><span>剑气</span><em></em></button>
+          <button class="act-btn act-dash" id="btnDash" data-v2key="dash" type="button"><b>L</b><span>闪避</span><em></em></button>
+          <button class="act-btn act-ult" id="btnUlt" data-v2key="ult" type="button"><b>O</b><span>奥义</span></button>
+        </div>
       </div>
 
-      <div class="pad pad-right" id="padRight">
-        <button class="ck ck-atk" data-key="atk" type="button"><b>J</b><span>普攻</span></button>
-        <button class="ck ck-jump" data-key="jump" type="button"><b>K</b><span>跳跃</span></button>
-        <button class="ck ck-s1" data-key="s1" type="button"><b>U</b><span>技能1</span></button>
-        <button class="ck ck-s2" data-key="s2" type="button"><b>I</b><span>技能2</span></button>
-        <button class="ck ck-ult" data-key="ult" type="button" title="连击/攻击积满怒气释放极境奥义"><b>O</b><span>奥义</span></button>
+      <!-- 标题覆盖层（直接叠在活态横版奥赫玛场景之上） -->
+      <div class="v2-title" id="v2Title">
+        <div class="title-badge">◈ 千夜浮梦叶 · 纯2D横版动作样板</div>
+        <h1 class="title-h1">翁法罗斯战记</h1>
+        <div class="title-sub">2.0 逐火横版 · 负世剑士 × 哀丽秘榭外围密林</div>
+        <div class="title-btns">
+          <button class="v2-cta gold" id="btnStartTown" type="button">进入奥赫玛街市</button>
+          <button class="v2-cta" id="btnStartForest" type="button">直入密林 · 试玩战斗</button>
+        </div>
+        <div class="title-foot">A/D 左右移动（双击奔跑）· K/空格 跳跃 · J 三段连击 · U 裂地重劈 · I 黎明剑气 · L 闪避 · O 奥义</div>
       </div>
 
-      <div class="deck-mid" id="deckMid"></div>
+      <!-- NPC 对话框（左侧立绘 + 底部暗翡翠框） -->
+      <div class="v2-dialog" id="v2Dialog">
+        <img class="dlg-portrait" id="dlgPortrait" src="assets/sprites/cyrene_portrait_happy.png" alt="">
+        <div class="dlg-box">
+          <div class="dlg-speaker" id="dlgSpeaker">奥赫玛铁匠</div>
+          <p class="dlg-text" id="dlgText">把武器放上铁砧吧！</p>
+          <div class="dlg-actions">
+            <button class="v2-cta" id="dlgClose" type="button">离开</button>
+            <button class="v2-cta gold" id="dlgAction" type="button">打开铁砧</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 通用弹窗（菜单 / 结算 / 阵亡 / 复用原版 v11 工坊） -->
+      <div class="v2-modal-bg" id="v2ModalBg">
+        <div class="v2-modal">
+          <button class="v2-modal-close" id="v2ModalClose" type="button" aria-label="关闭">×</button>
+          <h2 id="v2ModalTitle">菜单</h2>
+          <div id="v2ModalBody"></div>
+          <div id="v2V11Host"></div>
+        </div>
+      </div>
+
+      <!-- Toast -->
+      <div class="v2-toast" id="v2Toast"></div>
+
+      <!-- 开屏 Leaf Boot -->
+      <div class="v2-boot" id="v2Boot">
+        <div class="v2-boot-leaf">
+          <svg viewBox="0 0 72 72" width="76" height="76" aria-hidden="true">
+            <defs>
+              <linearGradient id="leafGrad2" x1="0" y1="0" x2="1" y2="1">
+                <stop offset="0" stop-color="#c9ffe9"/>
+                <stop offset="0.45" stop-color="#57e0ae"/>
+                <stop offset="1" stop-color="#1d7d5f"/>
+              </linearGradient>
+            </defs>
+            <path d="M36 5C52 14 62 27 62 40c0 16-11 27-26 27S10 56 10 40C10 27 20 14 36 5z"
+                  fill="none" stroke="url(#leafGrad2)" stroke-width="2.4"/>
+            <path d="M36 9V64M36 22L21 33M36 30L20 43M36 22L51 33M36 30L52 43M36 40L26 51M36 40L46 51"
+                  stroke="url(#leafGrad2)" stroke-width="1.2" opacity=".75"/>
+            <circle cx="36" cy="9" r="2.6" fill="#eafff8"/>
+          </svg>
+        </div>
+        <div class="v2-boot-txt" id="v2BootTxt">翡翠固光正在汇聚…</div>
+        <div class="v2-boot-bar"><i id="v2BootBar"></i></div>
+      </div>
     </div>
   </div>
 </div>
 
-<script src="js/manifest-data.js?v=1.2.8"></script>
-<script src="js/audio.js?v=1.2.8"></script>
-<script src="js/assets.js?v=1.2.8"></script>
-<script src="js/fx.js?v=1.2.8"></script>
-<script src="js/v11_data.js?v=1.2.8"></script>
-<script src="js/v11_systems.js?v=1.2.8"></script>
-<script src="js/game.js?v=1.2.8"></script>
-<script src="js/combat.js?v=1.2.8"></script>
-<script src="js/ui.js?v=1.2.8"></script>
-<script src="js/v11_ui.js?v=1.2.8"></script>
-<script src="js/card.js?v=1.2.8"></script>
-<script src="js/main.js?v=1.2.8"></script>
+<div class="v2-rotate" id="v2Rotate">
+  <span>建议横屏游玩体验最佳</span>
+  <button id="btnRotateDismiss" type="button">知道了</button>
+</div>
+
+<!-- 复用原有数据/音频/系统模块（存档 100% 兼容，不丢任何功能） -->
+<script src="js/manifest-data.js?v=2.0.2"></script>
+<script src="js/audio.js?v=2.0.2"></script>
+<script src="js/v11_data.js?v=2.0.2"></script>
+<script src="js/v11_systems.js?v=2.0.2"></script>
+<script src="js/v11_ui.js?v=2.0.2"></script>
+
+<!-- 全新 2.0 纯 2D 横版动作核心 -->
+<script src="js/v2_assets.js?v=2.0.2"></script>
+<script src="js/v2_audio.js?v=2.0.2"></script>
+<script src="js/v2_data.js?v=2.0.2"></script>
+<script src="js/v2_engine.js?v=2.0.2"></script>
+<script src="js/v2_main.js?v=2.0.2"></script>
 </body>
 </html>

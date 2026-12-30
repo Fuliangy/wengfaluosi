@@ -1,0 +1,50 @@
+{
+  "hero_move": {
+    "file": "assets/v2/hero_move.png",
+    "cw": 136,
+    "ch": 112,
+    "count": 6,
+    "footPad": 6,
+    "kb": 14.0
+  },
+  "hero_hit": {
+    "file": "assets/v2/hero_hit.png",
+    "cw": 136,
+    "ch": 112,
+    "count": 4,
+    "footPad": 6,
+    "kb": 9.6
+  },
+  "hero_atk": {
+    "file": "assets/v2/hero_atk.png",
+    "cw": 164,
+    "ch": 128,
+    "count": 6,
+    "footPad": 6,
+    "kb": 14.6
+  },
+  "mob_rush": {
+    "file": "assets/v2/mob_rush.png",
+    "cw": 120,
+    "ch": 96,
+    "count": 4,
+    "footPad": 5,
+    "kb": 7.4
+  },
+  "mob_caster": {
+    "file": "assets/v2/mob_caster.png",
+    "cw": 128,
+    "ch": 104,
+    "count": 4,
+    "footPad": 8,
+    "kb": 8.6
+  },
+  "mob_elite": {
+    "file": "assets/v2/mob_elite.png",
+    "cw": 168,
+    "ch": 136,
+    "count": 4,
+    "footPad": 6,
+    "kb": 15.2
+  }
+}
