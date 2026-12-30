@@ -4,13 +4,13 @@
   var VG = (window.VG = window.VG || {});
 
   VG.v11Data = {
-    version: '2.3.0',
-    versionName: '2.3.0 奥赫玛 · 逐火横版',
+    version: '2.4.0',
+    versionName: '2.4.0 奥赫玛扩建 · 无尽深渊',
     updateNotes: [
-      '【双职业Q版重制】白厄（负世剑士）与遐蝶（冥镰使）采用全新Q版造型与连贯战斗动作帧。',
-      '【严格职业武器适配】剑士仅限剑类、冥镰使仅限镰刀类；跨职业武器安全保留在行囊中。',
-      '【物资回收处】奥赫玛新增旧物回收商人，支持安全回收多余低阶装备与多余材料。',
-      '【通关结算防卡死】结算窗锁定防误触并附带常驻兜底出口，确保顺利返回奥赫玛。'
+      '【奥赫玛扩建与采药安全区】中央广场、商贸长街、出征广场三段相连；开放哀丽秘榭溪畔采药区。',
+      '【无尽极境深渊】6 种独立地形、8 类怪物与 3 大多阶段 Boss，每 5 层休整并记录全职业最佳层数。',
+      '【全局数值与 4 部位防具】武器 +0~+20、头/衣/腿/鞋防具强化、三栏铁砧与强化光效上线。',
+      '【战斗特效与背景音乐】双职业全技能特效重制，新增 4 首原创 Web Audio 可循环背景音乐。'
     ],
     borderWarning: '前路雾气正浓，请先在奥赫玛周边历练一番吧♪',
 
@@ -72,12 +72,13 @@
       { id: 'w3_shard', name: '碎裂黑潮石', rarity: 3, coinsBack: 40 }
     ],
 
-    /* 奇美拉杂货摊商品（药水与复活币不通过商店获取，保持副本3次/存档10枚规则） */
+    /* 奇美拉杂货摊商品（保护券统一 4800 金币且全存档每日限购 10 张，无低价漏洞） */
     shopItems: [
       { id: 'honey_fatigue', name: '蜜麦疲劳药', icon: '🍯', price: 180, desc: '立即恢复 35% 每日疲劳值，哀丽秘榭麦香特酿。' },
-      { id: 'protect_charm', name: '强化保护符', icon: '🛡', price: 480, desc: '奥赫玛铁砧 +10 以上强化失败时保护武器不碎（消耗 1 张）。' },
-      { id: 'abyss_ticket', name: '深渊挑战券', icon: '🎫', price: 320, desc: '开启【极境深渊 · 黑潮裂隙】恶魔柱的入场凭证，亦可刷困难本掉落。' },
-      { id: 'blacktide_shard', name: '黑潮晶屑 ×5', icon: '💎', price: 220, qty: 5, matId: 'blacktide_shard', desc: '奥赫玛铁砧强化必备耗材，平民刷图大宗产出。' }
+      { id: 'protect_charm', name: '强化保护券', icon: '🛡', price: 4800, dailyLimit: 10, desc: '奥赫玛铁砧 +10 以上失败时保护武器不归零、防具不降级（全存档跨商店每日限购 10 张）。' },
+      { id: 'abyss_ticket', name: '深渊挑战券', icon: '🎫', price: 3000, desc: '开启一次【无尽极境深渊】挑战的凭证，从第 1 层连续闯关。' },
+      { id: 'blacktide_shard', name: '黑潮晶屑 ×5', icon: '💎', price: 1000, qty: 5, matId: 'blacktide_shard', desc: '奥赫玛铁砧强化基础耗材（单价 200 金币，与拍卖行一致）。' },
+      { id: 'abyss_core', name: '深渊蚀核', icon: '🔮', price: 750, qty: 1, matId: 'abyss_core', desc: '+11 以上高阶装备强化所需的极境结晶。' }
     ],
 
     /* 封装粉装库（未解封可挂拍卖行高价变现，解封后严格受职业武器类型限制） */
@@ -173,12 +174,16 @@
       }
     ],
 
-    /* 拍卖行基准行价 */
+    /* 拍卖行出售基准行价（全部严格低于寄售买入价，杜绝套利） */
     auctionPrices: {
-      red_potion: { name: '止血红药', base: 72, hawke: 30, unit: '瓶' },
-      blacktide_shard: { name: '黑潮晶屑', base: 52, hawke: 20, unit: '枚' },
-      abyss_ticket: { name: '深渊挑战券', base: 360, hawke: 110, unit: '张' },
-      dawn_mithril: { name: '粉色【黎明秘银】', base: 1850, hawke: 320, unit: '块' }
+      herb_hemostatic: { name: '止血草', base: 36, hawke: 12, unit: '株' },
+      herb_wheat: { name: '黄金蜜麦', base: 48, hawke: 16, unit: '束' },
+      herb_nightdew: { name: '夜露花', base: 68, hawke: 22, unit: '朵' },
+      herb_starmoss: { name: '星辉苔', base: 86, hawke: 28, unit: '簇' },
+      blacktide_shard: { name: '黑潮晶屑', base: 95, hawke: 30, unit: '枚' },
+      abyss_core: { name: '深渊蚀核', base: 480, hawke: 140, unit: '枚' },
+      abyss_ticket: { name: '深渊挑战券', base: 1100, hawke: 300, unit: '张' },
+      dawn_mithril: { name: '粉色【黎明秘银】', base: 920, hawke: 320, unit: '块' }
     },
 
     /* 梦叶论坛预设剧情热帖 */
@@ -216,7 +221,7 @@
         likes: 356,
         doodleKind: 'stickman_anvil',
         replies: [
-          { author: '爱吃蜜麦面包的桃子♪', text: '哎呀别气别气，奇美拉杂货摊有卖强化保护符哦♪（路过小声）' }
+          { author: '爱吃蜜麦面包的桃子♪', text: '哎呀别气别气，奇美拉杂货摊有卖强化保护券哦♪（路过小声）' }
         ]
       },
       {

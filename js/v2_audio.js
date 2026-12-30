@@ -6,6 +6,7 @@
 
   function acCtx() {
     if (A.isMuted && A.isMuted()) return null;
+    if (VG.bgm && VG.bgm.getPrefs && !VG.bgm.getPrefs().sfxOn) return null;
     if (A._ctx2) {
       if (A._ctx2.state === 'suspended') A._ctx2.resume();
       return A._ctx2;
@@ -16,15 +17,20 @@
     return A._ctx2;
   }
 
+  function sfxScale() {
+    return (VG.bgm && VG.bgm.getPrefs) ? Math.max(0, Math.min(1, VG.bgm.getPrefs().sfxVol)) : 0.85;
+  }
+
   function tone(f0, f1, dur, type, vol, delay) {
     var c = acCtx(); if (!c) return;
+    var sv = sfxScale(); if (sv <= 0.001) return;
     var t0 = c.currentTime + (delay || 0);
     var o = c.createOscillator(), g = c.createGain();
     o.type = type || 'sawtooth';
     o.frequency.setValueAtTime(f0, t0);
     if (f1) o.frequency.exponentialRampToValueAtTime(Math.max(24, f1), t0 + dur);
     g.gain.setValueAtTime(0.0001, t0);
-    g.gain.exponentialRampToValueAtTime(vol || 0.14, t0 + Math.min(0.012, dur * 0.25));
+    g.gain.exponentialRampToValueAtTime((vol || 0.14) * sv, t0 + Math.min(0.012, dur * 0.25));
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     o.connect(g); g.connect(c.destination);
     o.start(t0); o.stop(t0 + dur + 0.02);
@@ -32,6 +38,7 @@
 
   function burst(dur, freq, q, vol, delay) {
     var c = acCtx(); if (!c) return;
+    var sv = sfxScale(); if (sv <= 0.001) return;
     var len = Math.max(256, Math.floor(c.sampleRate * dur));
     var buf = c.createBuffer(1, len, c.sampleRate);
     var d = buf.getChannelData(0);
@@ -40,7 +47,7 @@
     var flt = c.createBiquadFilter(); flt.type = 'bandpass'; flt.frequency.value = freq || 1200; flt.Q.value = q || 0.8;
     var g = c.createGain();
     var t0 = c.currentTime + (delay || 0);
-    g.gain.setValueAtTime(vol || 0.18, t0);
+    g.gain.setValueAtTime((vol || 0.18) * sv, t0);
     g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
     src.connect(flt); flt.connect(g); g.connect(c.destination);
     src.start(t0); src.stop(t0 + dur + 0.02);
@@ -53,7 +60,7 @@
   }
 
   var SFX = (VG.sfx = {
-    unlock: function () { acCtx(); if (A.unlock) A.unlock(); },
+    unlock: function () { acCtx(); if (A.unlock) A.unlock(); if (VG.bgm && VG.bgm.unlock) VG.bgm.unlock(); },
     step: function (run) {
       logSfx('step', run ? 1 : 0);
       burst(run ? 0.045 : 0.032, run ? 420 : 300, 1.2, run ? 0.04 : 0.022);

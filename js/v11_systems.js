@@ -38,31 +38,64 @@
       coins: 1200,            // 初始少量盘缠，通关新手本立即奖 6000 金币（=20抽）
       mats: {
         blacktide_shard: 12,
-        dawn_mithril: 0
+        abyss_core: 0,
+        dawn_mithril: 0,
+        herb_hemostatic: 0,
+        herb_wheat: 0,
+        herb_nightdew: 0,
+        herb_starmoss: 0
       },
       items: {
         red_potion: 3,
         honey_fatigue: 2,
         revive_coin: 0,       // 旧字段停用，统一走 reviveCoins
-        protect_charm: 1,
+        protect_charm: 1,     // 强化保护券（全存档保留，每日跨商店限购 10 张）
         abyss_ticket: 2
+      },
+      /* 全存档共享每日限购记录（跨职业、跨奇美拉/拍卖行共享） */
+      dailyLimits: {
+        date: (VG.balance && VG.balance.todayStr ? VG.balance.todayStr() : ''),
+        protectVoucherBought: 0
+      },
+      /* 无尽深渊各职业最高纪录 */
+      abyssRecords: {
+        phainon: null,
+        castorice: null
+      },
+      /* 音乐、音效与特效画质偏好 */
+      settings: {
+        bgmOn: true,
+        bgmVol: 0.55,
+        sfxOn: true,
+        sfxVol: 0.85,
+        vfxQuality: 'high',
+        showDmgNums: true
       },
       /* 未解封的封装粉装（可挂拍卖行高价出售，或滴血绑定装备） */
       sealedPinks: [],
       /* 武器强化与专武库（严格标注 weaponType / classId / allowedClasses / isSignature） */
       weapons: {
-        starter: { id: 'starter', name: '新手铁制重剑', weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 12 },
-        starter_cas: { id: 'starter_cas', name: '新手幽冥短镰', weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 13 }
+        starter: { id: 'starter', name: '新手铁制重剑', weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 56 },
+        starter_cas: { id: 'starter_cas', name: '新手幽冥短镰', weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 58 }
       },
       equippedId: 'starter',
       /* 回收保护锁与通关待确认快照（防刷新/误关软锁） */
       lockedItems: {},
       pendingClear: null,
-      /* 防具与饰品库（掉落可真实装备影响属性） */
+      /* 4 部位防具库（头饰/上衣/下装/鞋子，掉落可装备强化） */
       armors: {
-        arm_cloth: { id: 'arm_cloth', name: '初行灰布斗篷', rarity: 3, def: 4, maxHp: 20, crit: 0, desc: '哀丽秘榭旅人的随身斗篷，虽简陋却能挡风。' }
+        arm_head_init:  { id: 'arm_head_init',  slot: 'head',  name: '初行灰布帽',   rarity: 3, plus: 0, desc: '哀丽秘榭旅人的遮风布帽。' },
+        arm_cloth:      { id: 'arm_cloth',      slot: 'body',  name: '初行灰布斗篷', rarity: 3, plus: 0, desc: '哀丽秘榭旅人的随身斗篷，虽简陋却能挡风。' },
+        arm_legs_init:  { id: 'arm_legs_init',  slot: 'legs',  name: '树屋织纹护腿', rarity: 3, plus: 0, desc: '结实耐穿的粗麻行旅护腿。' },
+        arm_boots_init: { id: 'arm_boots_init', slot: 'boots', name: '哀丽秘榭行旅靴', rarity: 3, plus: 0, desc: '轻便的旧皮靴，适合长途林地奔走。' }
       },
       equippedArmorId: 'arm_cloth',
+      equippedArmors: {
+        head: 'arm_head_init',
+        body: 'arm_cloth',
+        legs: 'arm_legs_init',
+        boots: 'arm_boots_init'
+      },
       /* 神兵祈愿保底状态 */
       gacha: {
         targetId: 'w_phainon',
@@ -118,16 +151,24 @@
             SYS.s.stats = Object.assign(base.stats, o.stats || {});
             SYS.s.weapons = Object.assign(base.weapons, o.weapons || {});
             SYS.s.armors = Object.assign(base.armors, o.armors || {});
+            SYS.s.dailyLimits = Object.assign(base.dailyLimits, o.dailyLimits || {});
+            SYS.s.abyssRecords = Object.assign(base.abyssRecords, o.abyssRecords || {});
+            SYS.s.settings = Object.assign(base.settings, o.settings || {});
+            SYS.s.equippedArmors = Object.assign(base.equippedArmors, o.equippedArmors || {});
             if (!Array.isArray(SYS.s.userPosts)) SYS.s.userPosts = [];
             if (!Array.isArray(SYS.s.sealedPinks)) SYS.s.sealedPinks = [];
             if (SYS.s.items.abyss_ticket == null) SYS.s.items.abyss_ticket = 2;
             if (!SYS.s.likedIds) SYS.s.likedIds = {};
             if (!SYS.s.lockedItems) SYS.s.lockedItems = {};
             if (SYS.s.pendingClear === undefined) SYS.s.pendingClear = null;
-            // 归一化全部历史武器字段（不删除任何道具！）
+            // 归一化全部历史武器字段（不删除任何道具、不丢失 +plus/refine！）
             for (var wk in SYS.s.weapons) {
               SYS.s.weapons[wk] = SYS.normalizeWeapon(SYS.s.weapons[wk]);
             }
+            // 旧防具无损迁移至 4 部位槽位（head/body/legs/boots）
+            SYS.migrateArmors(o);
+            // 刷新每日限购日期校验
+            SYS.syncDailyLimits();
             // 一次性旧存档迁移：复活币严格只发一次（若旧档已有 reviveSeeded 则保留剩余数量！）
             if (!o.reviveSeeded) {
               SYS.s.reviveCoins = 10;
@@ -330,18 +371,20 @@
     },
 
     getCombatBonus: function () {
+      var cid = SYS.s.classId || 'phainon';
       var w = SYS.getEquipped();
-      // 专精五较专精一提升不足两成：R1=1.00, R2=1.045, R3=1.09, R4=1.135, R5=1.18
+      if (VG.balance && VG.balance.computePlayerStats) {
+        var st = VG.balance.computePlayerStats(SYS.s, cid);
+        return {
+          weapon: w,
+          dmgMul: st.atk / 60,
+          critRate: st.crit,
+          powerScore: st.powerScore
+        };
+      }
       var refMul = 1 + (Math.max(1, Math.min(5, w.refine || 1)) - 1) * 0.045;
       var plusMul = 1 + (w.plus || 0) * 0.06;
-      var baseMul = w.rarity === 5 ? 1.28 : w.rarity >= 4.5 ? 1.16 : 1.0;
-      var critRate = 0.16 + (w.plus || 0) * 0.012 + (w.rarity >= 4.5 ? 0.06 : 0);
-      return {
-        weapon: w,
-        dmgMul: baseMul * refMul * plusMul,
-        critRate: Math.min(0.65, critRate),
-        powerScore: Math.round(5200 + (w.atk || 10) * 95 * refMul * plusMul + (SYS.s.gacha.goldCount * 120) + (SYS.s.stats.bossClears * 240))
-      };
+      return { weapon: w, dmgMul: refMul * plusMul, critRate: 0.16, powerScore: 5200 };
     },
 
     refineText: function (r) {
@@ -426,8 +469,128 @@
       return null;
     },
 
-    /* 商店购买与使用道具 */
+    /* 商店购买与使用道具（统一强化保护券 4800 金币与每日共享限购 10 张） */
+    syncDailyLimits: function () {
+      var today = (VG.balance && VG.balance.todayStr) ? VG.balance.todayStr() : (new Date().toISOString().slice(0, 10));
+      if (!SYS.s.dailyLimits) SYS.s.dailyLimits = { date: today, protectVoucherBought: 0 };
+      if (SYS.s.dailyLimits.date !== today) {
+        SYS.s.dailyLimits.date = today;
+        SYS.s.dailyLimits.protectVoucherBought = 0;
+      }
+      return SYS.s.dailyLimits;
+    },
+
+    getProtectVoucherLeft: function () {
+      var dl = SYS.syncDailyLimits();
+      var lim = (VG.balance && VG.balance.PROTECT_VOUCHER_DAILY_LIMIT) || 10;
+      return Math.max(0, lim - (dl.protectVoucherBought || 0));
+    },
+
+    buyProtectVoucher: function (qty) {
+      qty = Math.max(1, Math.floor(qty || 1));
+      var dl = SYS.syncDailyLimits();
+      var lim = (VG.balance && VG.balance.PROTECT_VOUCHER_DAILY_LIMIT) || 10;
+      var unit = (VG.balance && VG.balance.PROTECT_VOUCHER_PRICE) || 4800;
+      var left = Math.max(0, lim - (dl.protectVoucherBought || 0));
+      if (left <= 0) return { ok: false, msg: '今日【强化保护券】已达限购上限（' + lim + '/' + lim + '），明日重置。' };
+      if (qty > left) return { ok: false, msg: '今日【强化保护券】仅剩 ' + left + ' 张可购。' };
+      var cost = unit * qty;
+      if ((SYS.s.coins || 0) < cost) return { ok: false, msg: '奥赫玛金币不足（需 ' + cost + ' 金币）' };
+      SYS.s.coins -= cost;
+      SYS.s.items.protect_charm = (SYS.s.items.protect_charm || 0) + qty;
+      dl.protectVoucherBought = (dl.protectVoucherBought || 0) + qty;
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      return { ok: true, msg: '已购得【强化保护券】×' + qty + '（今日剩余限购 ' + Math.max(0, lim - dl.protectVoucherBought) + '/' + lim + ' 张）' };
+    },
+
+    buyAuctionItem: function (itemId, qty) {
+      qty = Math.max(1, Math.floor(qty || 1));
+      if (itemId === 'protect_charm') return SYS.buyProtectVoucher(qty);
+      var list = (VG.balance && VG.balance.AUCTION_ITEMS) || [];
+      var it = null;
+      for (var i = 0; i < list.length; i++) if (list[i].id === itemId) it = list[i];
+      if (!it) return { ok: false, msg: '寄售商品不存在' };
+      var cost = it.price * qty;
+      if ((SYS.s.coins || 0) < cost) return { ok: false, msg: '奥赫玛金币不足（需 ' + cost + ' 金币）' };
+      SYS.s.coins -= cost;
+      if (it.kind === 'mat') SYS.s.mats[it.id] = (SYS.s.mats[it.id] || 0) + qty;
+      else SYS.s.items[it.id] = (SYS.s.items[it.id] || 0) + qty;
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      return { ok: true, msg: '迷迷交割完成：购得 ' + it.name + ' ×' + qty + '（消耗 ' + cost + ' 金币）' };
+    },
+
+    /* 4 部位防具无损迁移与穿戴 */
+    inferArmorSlot: function (a) {
+      if (a && a.slot && ['head', 'body', 'legs', 'boots'].indexOf(a.slot) >= 0) return a.slot;
+      var nm = String((a && a.name) || '');
+      if (/帽|冠|盔|饰|环/.test(nm)) return 'head';
+      if (/腿|胫|裙|裤/.test(nm)) return 'legs';
+      if (/靴|鞋|履/.test(nm)) return 'boots';
+      return 'body';
+    },
+
+    migrateArmors: function (rawSave) {
+      var slots = ['head', 'body', 'legs', 'boots'];
+      var defaults = {
+        head:  { id: 'arm_head_init',  slot: 'head',  name: '初行灰布帽',   rarity: 3, plus: 0, desc: '哀丽秘榭旅人的遮风布帽。' },
+        body:  { id: 'arm_cloth',      slot: 'body',  name: '初行灰布斗篷', rarity: 3, plus: 0, desc: '哀丽秘榭旅人的随身斗篷，虽简陋却能挡风。' },
+        legs:  { id: 'arm_legs_init',  slot: 'legs',  name: '树屋织纹护腿', rarity: 3, plus: 0, desc: '结实耐穿的粗麻行旅护腿。' },
+        boots: { id: 'arm_boots_init', slot: 'boots', name: '哀丽秘榭行旅靴', rarity: 3, plus: 0, desc: '轻便的旧皮靴，适合长途林地奔走。' }
+      };
+      if (!SYS.s.armors) SYS.s.armors = {};
+      for (var k in SYS.s.armors) {
+        var ar = SYS.s.armors[k];
+        if (!ar) continue;
+        ar.id = ar.id || k;
+        ar.slot = SYS.inferArmorSlot(ar);
+        if (ar.plus == null) ar.plus = 0;
+        if (VG.balance && VG.balance.getArmorPieceStats) {
+          var ps = VG.balance.getArmorPieceStats(ar);
+          ar.def = ps.def; ar.maxHp = ps.maxHp; ar.crit = ps.crit;
+        }
+      }
+      if (!SYS.s.equippedArmors) SYS.s.equippedArmors = {};
+      // 保留老存档原 single equippedArmorId
+      if (rawSave && rawSave.equippedArmorId && SYS.s.armors[rawSave.equippedArmorId]) {
+        var oldPiece = SYS.s.armors[rawSave.equippedArmorId];
+        if (!rawSave.equippedArmors || !rawSave.equippedArmors[oldPiece.slot]) {
+          SYS.s.equippedArmors[oldPiece.slot] = oldPiece.id;
+        }
+      }
+      for (var i = 0; i < slots.length; i++) {
+        var sl = slots[i];
+        var did = defaults[sl].id;
+        if (!SYS.s.armors[did]) SYS.s.armors[did] = Object.assign({}, defaults[sl]);
+        if (!SYS.s.equippedArmors[sl] || !SYS.s.armors[SYS.s.equippedArmors[sl]]) {
+          SYS.s.equippedArmors[sl] = did;
+        }
+      }
+      SYS.s.equippedArmorId = SYS.s.equippedArmors.body;
+    },
+
+    equipArmor: function (armorId) {
+      var a = SYS.s.armors && SYS.s.armors[armorId];
+      if (!a) return { ok: false, msg: '行囊中未找到该防具' };
+      a.slot = SYS.inferArmorSlot(a);
+      if (!SYS.s.equippedArmors) SYS.s.equippedArmors = {};
+      SYS.s.equippedArmors[a.slot] = armorId;
+      if (a.slot === 'body') SYS.s.equippedArmorId = armorId;
+      SYS.save();
+      VG.audio && VG.audio.confirm();
+      var sName = (VG.balance && VG.balance.SLOT_NAMES[a.slot]) || a.slot;
+      return { ok: true, msg: '已穿戴【' + sName + '】：' + a.name + (a.plus ? ' +' + a.plus : '') };
+    },
+
+    isArmorEquipped: function (armorId) {
+      var eq = SYS.s.equippedArmors || {};
+      for (var sl in eq) if (eq[sl] === armorId) return true;
+      return SYS.s.equippedArmorId === armorId;
+    },
+
     buyShopItem: function (itemId) {
+      if (itemId === 'protect_charm') return SYS.buyProtectVoucher(1);
       var list = VG.v11Data.shopItems;
       var item = null;
       for (var i = 0; i < list.length; i++) if (list[i].id === itemId) item = list[i];
@@ -460,61 +623,94 @@
       return false;
     },
 
-    /* 奥赫玛工坊铁砧强化 */
-    getEnhanceInfo: function (w) {
-      var lv = w.plus || 0;
-      var coinCost = 100 + lv * 75;
-      var shardCost = 2 + Math.floor(lv / 2);
-      var rate = lv < 5 ? 0.95 : lv < 8 ? 0.80 : lv < 10 ? 0.65 : lv < 12 ? 0.45 : 0.30;
-      var canShatter = lv >= 10;
-      return { lv: lv, coinCost: coinCost, shardCost: shardCost, rate: rate, canShatter: canShatter, max: lv >= 15 };
+    /* 奥赫玛工坊铁砧强化（统一调用 VG.balance，支持武器 +0~+20 及 4 部位防具强化） */
+    getEnhanceInfo: function (item, kind) {
+      kind = kind || 'weapon';
+      if (VG.balance && VG.balance.getEnhanceConfig) {
+        var cfg = VG.balance.getEnhanceConfig(item, kind);
+        return {
+          lv: cfg.lv, max: cfg.max, maxLv: cfg.maxLv, kind: cfg.kind,
+          coinCost: cfg.coinCost, shardCost: cfg.shardCost, mats: cfg.mats,
+          rate: cfg.rate, canShatter: cfg.failPenalty === 'shatter',
+          canFailDrop: cfg.canFailDrop, failPenalty: cfg.failPenalty
+        };
+      }
+      var lv = item.plus || 0;
+      return { lv: lv, coinCost: 180 + lv * 120, shardCost: 2 + Math.floor(lv * 0.7), mats: [{ id: 'blacktide_shard', need: 2 + Math.floor(lv * 0.7) }], rate: 0.7, canShatter: lv >= 10, canFailDrop: lv >= 10, failPenalty: 'shatter', max: lv >= 20 };
     },
 
-    enhanceWeapon: function (useProtect, weaponId) {
-      var w = (weaponId && SYS.s.weapons[weaponId]) ? SYS.s.weapons[weaponId] : SYS.getEquipped();
-      var info = SYS.getEnhanceInfo(w);
-      if (info.max) return { ok: false, msg: '已达当前版本强化上限（+15）！' };
-      if (SYS.s.coins < info.coinCost) return { ok: false, msg: '奥赫玛金币不足（需 ' + info.coinCost + '）' };
-      if ((SYS.s.mats.blacktide_shard || 0) < info.shardCost) return { ok: false, msg: '黑潮晶屑不足（需 ' + info.shardCost + ' 枚）' };
+    enhanceItem: function (kind, itemId, useProtect) {
+      var isArmor = kind === 'armor';
+      var item = isArmor ? (SYS.s.armors && SYS.s.armors[itemId]) : ((itemId && SYS.s.weapons[itemId]) ? SYS.s.weapons[itemId] : SYS.getEquipped());
+      if (!item) return { ok: false, msg: '未找到待强化装备' };
+      var info = SYS.getEnhanceInfo(item, kind);
+      if (info.max) return { ok: false, msg: '已达当前版本强化上限（+' + (info.maxLv || 20) + '）！' };
+      if ((SYS.s.coins || 0) < info.coinCost) return { ok: false, msg: '奥赫玛金币不足（需 ' + info.coinCost + '）', missingCoin: info.coinCost - (SYS.s.coins || 0) };
+
+      for (var mi = 0; mi < info.mats.length; mi++) {
+        var mc = info.mats[mi];
+        var have = (SYS.s.mats && SYS.s.mats[mc.id]) || 0;
+        if (have < mc.need) {
+          var mName = (VG.balance && VG.balance.MAT_DEFS[mc.id] && VG.balance.MAT_DEFS[mc.id].name) || mc.id;
+          return { ok: false, msg: mName + '不足（' + have + '/' + mc.need + '，还缺 ' + (mc.need - have) + '）', missingMatId: mc.id, missingQty: mc.need - have };
+        }
+      }
 
       var protectedRun = false;
-      if (info.canShatter && useProtect) {
-        if ((SYS.s.items.protect_charm || 0) <= 0) return { ok: false, msg: '强化保护符不足，请去奇美拉杂货摊购买' };
+      if (info.canFailDrop && useProtect) {
+        if ((SYS.s.items.protect_charm || 0) <= 0) return { ok: false, msg: '【强化保护券】不足，可前往奇美拉杂货摊或迷迷拍卖行购买（每日限购 10 张）', missingMatId: 'protect_charm', missingQty: 1 };
         SYS.s.items.protect_charm--;
         protectedRun = true;
       }
 
       SYS.s.coins -= info.coinCost;
-      SYS.s.mats.blacktide_shard -= info.shardCost;
+      for (var mj = 0; mj < info.mats.length; mj++) {
+        var mc2 = info.mats[mj];
+        SYS.s.mats[mc2.id] = Math.max(0, (SYS.s.mats[mc2.id] || 0) - mc2.need);
+      }
 
       var roll = Math.random();
       if (roll <= info.rate) {
-        w.plus = (w.plus || 0) + 1;
-        SYS.lastBlacksmithMsg = '“铛！火候正好，' + w.name + ' 晋升至 +' + w.plus + '！”';
+        item.plus = (item.plus || 0) + 1;
+        if (isArmor && VG.balance) {
+          var ps = VG.balance.getArmorPieceStats(item);
+          item.def = ps.def; item.maxHp = ps.maxHp; item.crit = ps.crit;
+        }
+        SYS.lastBlacksmithMsg = '“铛！火候正好，' + item.name + ' 晋升至 +' + item.plus + '！”';
         SYS.save();
         VG.audio && VG.audio.fanfare();
-        VG.fx && VG.fx.flashScreen('rgba(255,220,130,.55)', 0.2);
-        return { ok: true, success: true, msg: '强化成功！' + w.name + ' +' + w.plus };
-      } else {
-        if (info.canShatter && !protectedRun) {
-          w.plus = 0;
-          SYS.s.stats.shatters++;
-          SYS.lastBlacksmithMsg = '“叮！碎了，火候差一点，下次一定成！”';
-          VG.save && VG.save.unlock('anvil_shatter');
-          SYS.save();
-          VG.audio && VG.audio.hit(true);
-          VG.fx && VG.fx.shakeScreen(7, 0.38);
-          VG.fx && VG.fx.flashScreen('rgba(255,80,80,.45)', 0.24);
-          return { ok: true, success: false, shattered: true, msg: '叮！碎了！强化归零（解锁徽章：火候差一点）' };
-        } else {
-          SYS.lastBlacksmithMsg = protectedRun
-            ? '“哎呀手滑了！好在强化保护符护住了器胚，强化等级保住了。”'
-            : '“火候差了一点，好在 +10 以内不会碎，再来！”';
+        return { ok: true, success: true, newLv: item.plus, msg: '强化成功！' + item.name + ' +' + item.plus };
+      }
+      if (info.canFailDrop && !protectedRun) {
+        if (isArmor) {
+          item.plus = Math.max(0, (item.plus || 0) - 1);
+          if (VG.balance) {
+            var ps2 = VG.balance.getArmorPieceStats(item);
+            item.def = ps2.def; item.maxHp = ps2.maxHp; item.crit = ps2.crit;
+          }
+          SYS.lastBlacksmithMsg = '“差了半分火候，防具退了一级至 +' + item.plus + '，未曾碎裂，再来！”';
           SYS.save();
           VG.audio && VG.audio.back();
-          return { ok: true, success: false, shattered: false, msg: protectedRun ? '强化失败，保护符生效保住了 +' + w.plus : '强化失败（+10 以内安全不碎）' };
+          return { ok: true, success: false, dropped: true, newLv: item.plus, msg: '强化失败，防具降至 +' + item.plus + '（使用强化保护券可保级）' };
         }
+        item.plus = 0;
+        SYS.s.stats.shatters++;
+        SYS.lastBlacksmithMsg = '“叮！碎了，火候差一点，下次一定成！”';
+        VG.save && VG.save.unlock('anvil_shatter');
+        SYS.save();
+        VG.audio && VG.audio.hit(true);
+        return { ok: true, success: false, shattered: true, newLv: 0, msg: '叮！武器碎裂，强化归零！（使用强化保护券可免碎）' };
       }
+      SYS.lastBlacksmithMsg = protectedRun
+        ? '“哎呀手滑了！好在【强化保护券】护住了器胚，强化等级完好无损。”'
+        : '“火候差了一点，好在 +10 以内稳妥得很，再来！”';
+      SYS.save();
+      VG.audio && VG.audio.back();
+      return { ok: true, success: false, protectedSaved: protectedRun, newLv: item.plus || 0, msg: protectedRun ? '强化失败，强化保护券生效保住了 +' + (item.plus || 0) : '强化失败（+10 以内安全不掉级）' };
+    },
+
+    enhanceWeapon: function (useProtect, weaponId) {
+      return SYS.enhanceItem('weapon', weaponId, useProtect);
     },
 
     /* 逐火神兵祈愿（1% 基础专武出率 / 80 保底 / 专精五） */
@@ -592,16 +788,16 @@
       return { ok: true, results: results, hasGold: hasGold };
     },
 
-    /* 拍卖行出售（5% 奇美拉税） */
+    /* 拍卖行出售（5% 奇美拉税，全部价位严格低于寄售买入价） */
     sellAuction: function (key, qty, toHawke) {
       var cfg = VG.v11Data.auctionPrices[key];
       if (!cfg) return { ok: false, msg: '无效物品' };
-      var isMat = key !== 'red_potion' && key !== 'abyss_ticket';
-      var have = isMat ? (SYS.s.mats[key] || 0) : (SYS.s.items[key] || 0);
+      var isItem = (key === 'red_potion' || key === 'abyss_ticket' || key === 'protect_charm');
+      var have = isItem ? (SYS.s.items[key] || 0) : (SYS.s.mats[key] || 0);
       if (have < qty) return { ok: false, msg: '持有数量不足' };
 
-      if (isMat) SYS.s.mats[key] -= qty;
-      else SYS.s.items[key] -= qty;
+      if (isItem) SYS.s.items[key] -= qty;
+      else SYS.s.mats[key] -= qty;
 
       var gross = (toHawke ? cfg.hawke : cfg.base) * qty;
       var tax = toHawke ? 0 : Math.ceil(gross * 0.05);

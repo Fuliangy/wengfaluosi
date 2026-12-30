@@ -88,56 +88,127 @@
       }
     },
 
-    /* 装备库（防具与饰品槽位，真实影响属性） */
+    /* 4 部位防具库（头饰/上衣/下装/鞋子，掉落可装备强化，数值统一由 VG.balance 计算） */
     armorPool: [
-      { id: 'arm_cloth', name: '初行灰布斗篷', rarity: 3, def: 4, maxHp: 20, crit: 0, slot: 'armor', desc: '哀丽秘榭旅人的随身斗篷，虽简陋却能挡风。' },
-      { id: 'arm_oak', name: '树屋织纹护腕', rarity: 3, def: 6, maxHp: 30, crit: 0.02, slot: 'armor', desc: '小昔涟赠予的初行护具，带着淡淡麦香。' },
-      { id: 'arm_guard', name: '奥赫玛制式护肩', rarity: 4, def: 12, maxHp: 55, crit: 0.04, slot: 'armor', desc: '前线卫队精钢锻打，扎实稳健。' },
-      { id: 'arm_tide', name: '黑潮侵蚀指环', rarity: 4, def: 10, maxHp: 40, crit: 0.08, slot: 'armor', desc: '剔除污秽后封存的紫晶环，提升暴击直觉。' },
-      { id: 'arm_mithril', name: '【粉】黎明秘银铠', rarity: 4.5, def: 18, maxHp: 95, crit: 0.09, slot: 'armor', desc: '以粉色黎明秘银锻造的稀有护甲，抵御重甲冲击。' },
-      { id: 'arm_butterfly', name: '【粉】冥蝶轻纱袍', rarity: 4.5, def: 16, maxHp: 85, crit: 0.12, slot: 'armor', desc: '幽冥花海中凝就的紫白轻纱，锋芒毕露。' }
+      { id: 'arm_head_init',  slot: 'head',  name: '初行灰布帽',     rarity: 3,   plus: 0, desc: '哀丽秘榭旅人的遮风布帽。' },
+      { id: 'arm_cloth',      slot: 'body',  name: '初行灰布斗篷',   rarity: 3,   plus: 0, desc: '哀丽秘榭旅人的随身斗篷，虽简陋却能挡风。' },
+      { id: 'arm_legs_init',  slot: 'legs',  name: '树屋织纹护腿',   rarity: 3,   plus: 0, desc: '结实耐穿的粗麻行旅护腿。' },
+      { id: 'arm_boots_init', slot: 'boots', name: '哀丽秘榭行旅靴', rarity: 3,   plus: 0, desc: '轻便的旧皮靴，适合长途林地奔走。' },
+      { id: 'arm_oak',        slot: 'head',  name: '树屋织纹发冠',   rarity: 3,   plus: 0, desc: '小昔涟赠予的初行护具，带着淡淡麦香。' },
+      { id: 'arm_g_head',     slot: 'head',  name: '奥赫玛卫队头冠', rarity: 4,   plus: 0, desc: '前线守卫精钢锻打，护额稳固。' },
+      { id: 'arm_guard',      slot: 'body',  name: '奥赫玛卫队胸铠', rarity: 4,   plus: 0, desc: '前线卫队精钢锻打，扎实稳健。' },
+      { id: 'arm_g_legs',     slot: 'legs',  name: '奥赫玛卫队胫甲', rarity: 4,   plus: 0, desc: '厚重坚韧的城防制式胫甲。' },
+      { id: 'arm_g_boots',    slot: 'boots', name: '奥赫玛卫队战靴', rarity: 4,   plus: 0, desc: '稳固抓地的青铜包头战靴。' },
+      { id: 'arm_tide',       slot: 'head',  name: '黑潮蚀晶额环',   rarity: 4,   plus: 0, desc: '剔除污秽后封存的紫晶环，提升暴击直觉。' },
+      { id: 'arm_m_head',     slot: 'head',  name: '【粉】黎明秘银冠', rarity: 4.5, plus: 0, desc: '粉色黎明秘银锻就的战冠，晨光微耀。' },
+      { id: 'arm_mithril',    slot: 'body',  name: '【粉】黎明秘银铠', rarity: 4.5, plus: 0, desc: '以粉色黎明秘银锻造的稀有护甲，抵御重甲冲击。' },
+      { id: 'arm_m_legs',     slot: 'legs',  name: '【粉】黎明秘银护腿', rarity: 4.5, plus: 0, desc: '轻盈且极富韧性的秘银护腿。' },
+      { id: 'arm_m_boots',    slot: 'boots', name: '【粉】黎明秘银战靴', rarity: 4.5, plus: 0, desc: '踏行如风的黎明秘银短靴。' },
+      { id: 'arm_butterfly',  slot: 'body',  name: '【粉】冥蝶轻纱袍', rarity: 4.5, plus: 0, desc: '幽冥花海中凝就的紫白轻纱，锋芒毕露。' },
+      { id: 'arm_b_legs',     slot: 'legs',  name: '【粉】冥蝶长裙',   rarity: 4.5, plus: 0, desc: '如蝶翼般垂落的轻盈暗紫长裙。' },
+      { id: 'arm_abyss_head', slot: 'head',  name: '【极境】逐火圣冠', rarity: 5,   plus: 0, desc: '极境深渊沉淀的古老圣冠，蕴含微弱火种。' },
+      { id: 'arm_abyss_body', slot: 'body',  name: '【极境】黑潮裂隙圣铠', rarity: 5, plus: 0, desc: '抵御深渊侵蚀的至高甲胄。' },
+      { id: 'arm_abyss_legs', slot: 'legs',  name: '【极境】逐火战胫', rarity: 5,   plus: 0, desc: '铭刻月桂纹路的极境下装。' },
+      { id: 'arm_abyss_boots', slot: 'boots', name: '【极境】逐火踏星靴', rarity: 5, plus: 0, desc: '踏过虚空断桥的轻灵圣靴。' }
     ],
 
-    /* 城镇：奥赫玛平安街市（移除秦什长，改为物资回收处，每座建筑独立对应头像！） */
+    /* 扩建版奥赫玛平安主城：3 段无缝相连、涵盖 6 大特色区域 */
+    townZones: {
+      plaza: {
+        id: 'plaza', name: '中央广场 · 工匠街区', short: '广场/工坊',
+        width: 1620, spawnX: 250, leftGate: null, rightGate: { x: 1410, to: 'market', label: '商贸长街 ➔' },
+        fountainX: 460,
+        npcs: [
+          {
+            id: 'anvil', name: '奥赫玛铁匠', title: '武器与防具强化',
+            x: 780, color: '#ffad54', icon: '⚒', portrait: 'por_forge', propKey: 'town_forge',
+            line: '把武器或 4 件防具放上铁砧吧！+10 以上失败武器会碎裂、防具会降 1 级，记得先备好【强化保护券】再砸！',
+            actionLabel: '打开铁砧工坊', action: 'anvil'
+          },
+          {
+            id: 'gacha', name: '神兵祭坛', title: '逐火神兵祈愿',
+            x: 1120, color: '#ffd97a', icon: '✦', portrait: 'por_altar', propKey: 'town_altar',
+            line: '星穹祭坛静静悬浮着逐火辉光。三百金币一抽，三千十连；专武基础概率 1%，八十抽必出金，装备本职专武解锁奥义循环。',
+            actionLabel: '开启星穹祈愿', action: 'gacha_scene'
+          }
+        ],
+        strollers: [
+          { x: 310, minX: 160, maxX: 560, spd: 26, col: '#d8cfa6', cloak: '#2c5c52', bark: '喷泉的水冰冰凉凉的，好解暑！' },
+          { x: 640, minX: 560, maxX: 930, spd: 22, col: '#e8d0c0', cloak: '#6b4d3c', bark: '铁匠铺今天炉火旺得很哪。' },
+          { x: 960, minX: 880, maxX: 1240, spd: 24, col: '#c8d6e4', cloak: '#354b6e', bark: '昨晚有人在祭坛抽到五星大剑了！' }
+        ]
+      },
+      market: {
+        id: 'market', name: '商贸长街 · 西城门', short: '商贸长街',
+        width: 1580, spawnX: 240,
+        leftGate: { x: 110, to: 'plaza', label: '← 中央广场' },
+        rightGate: { x: 1380, to: 'expedition', label: '出征广场 ➔' },
+        npcs: [
+          {
+            id: 'shop', name: '奇美拉摊主', title: '杂货与补给',
+            x: 420, color: '#78f0c0', icon: '🛒', portrait: 'por_shop', propKey: 'town_shop',
+            line: '蜜麦疲劳药、强化保护券（每日限购10张）、深渊挑战券全在这儿！副本自带 3 次止血红药，安心出发吧♪',
+            actionLabel: '打开奇美拉杂货摊', action: 'shop'
+          },
+          {
+            id: 'auction', name: '迷迷拍卖使', title: '跨城寄售拍卖行',
+            x: 780, color: '#ffaad4', icon: '⚖', portrait: 'por_mimi', propKey: 'town_mimi',
+            line: '迷~ 缺强化材料可以直接在这里购买寄售货品；刷图采药的收成与【封装粉装】也能挂这里变现哦！',
+            actionLabel: '打开迷迷拍卖行', action: 'auction'
+          },
+          {
+            id: 'recycle', name: '物资回收处', title: '旧物折算与收购',
+            x: 1110, color: '#9ee0b8', icon: '♻', portrait: 'por_recycle', propKey: 'town_recycle',
+            line: '有多余的低阶武器、防具、草药或黑潮材料？交给我按市价折算金币吧。穿戴中与已锁定物品绝不会误收。',
+            actionLabel: '打开物资回收处', action: 'recycle'
+          }
+        ],
+        strollers: [
+          { x: 580, minX: 360, maxX: 840, spd: 25, col: '#ead5b8', cloak: '#704448', bark: '刚出炉的蜜麦烤饼，香喷喷的！' },
+          { x: 960, minX: 830, maxX: 1220, spd: 22, col: '#cfe0d4', cloak: '#2d5c48', bark: '迷迷拍卖行今天新进了一批蚀核。' }
+        ]
+      },
+      expedition: {
+        id: 'expedition', name: '城外林地 · 出征广场', short: '出征/采药',
+        width: 1580, spawnX: 240,
+        leftGate: { x: 110, to: 'market', label: '← 商贸长街' },
+        rightGate: null,
+        npcs: [
+          {
+            id: 'gather_gate', name: '城外林地拱门', title: '哀丽秘榭 · 采药安全区',
+            x: 430, color: '#86e2b4', icon: '🌿', portrait: 'por_anna', propKey: 'town_gate_gather',
+            line: '顺着这座林荫拱门走出去就是溪畔采药区！那里没有敌对怪物，可以悠闲采集止血草、夜露花，运气好还能在树根石缝里摸到【黎明秘银】♪',
+            actionLabel: '前往采药安全区', action: 'gather'
+          },
+          {
+            id: 'monument', name: '深渊挑战纪念碑', title: '极境深渊纪录',
+            x: 790, color: '#c49eff', icon: '☍', portrait: 'por_monument', propKey: 'town_monument',
+            line: '古老石碑铭刻着逐火者踏入【无尽极境深渊】的最高层数与兵刃荣耀。',
+            actionLabel: '查看深渊挑战记录', action: 'abyss_records'
+          },
+          {
+            id: 'abyss_gate', name: '极境深渊入口', title: '消耗 1 张深渊挑战券',
+            x: 1130, color: '#d084ff', icon: '🌀', portrait: 'por_monument', propKey: 'prop_portal',
+            line: '裂隙之外便是无尽极境深渊。每次入场消耗 1 张深渊挑战券，每 5 层迎来 Boss 与休整营地，整次共享 3 次药水。',
+            actionLabel: '开启无尽深渊', action: 'abyss_enter'
+          }
+        ],
+        portalX: 1365,
+        strollers: [
+          { x: 610, minX: 460, maxX: 760, spd: 20, col: '#dce2ee', cloak: '#483b68', bark: '听说第 10 层往后的深渊压迫感惊人。' }
+        ]
+      }
+    },
+
+    /* 兼容旧代码引用 */
     town: {
       id: 'okhema_town',
-      name: '奥赫玛平安街市',
+      name: '奥赫玛平安主城',
       sub: '安全主城 · 晨昏霞光广场',
-      width: 1660,
-      spawnX: 190,
-      portalX: 1380,
-      npcs: [
-        {
-          id: 'anvil', name: '奥赫玛铁匠', title: '锻造与强化',
-          x: 340, color: '#ffad54', icon: '⚒', portrait: 'por_forge',
-          line: '把武器放上铁砧吧！强化不会改动你的穿戴装备，+10 以上记得先备好【强化保护符】再砸！',
-          actionLabel: '打开铁砧强化', action: 'anvil'
-        },
-        {
-          id: 'shop', name: '奇美拉摊主', title: '杂货与补给',
-          x: 560, color: '#78f0c0', icon: '🛒', portrait: 'por_shop',
-          line: '蜜麦疲劳药、强化保护符、深渊挑战券全在这儿！副本自带 3 次止血红药，安心出发吧♪',
-          actionLabel: '打开奇美拉杂货摊', action: 'shop'
-        },
-        {
-          id: 'gacha', name: '神兵祭坛', title: '逐火神兵祈愿',
-          x: 785, color: '#ffd97a', icon: '✦', portrait: 'por_altar',
-          line: '星穹祭坛静静悬浮着逐火辉光。三百金币一抽，三千十连；专武基础概率 1%，八十抽必出金，装备本职专武即可解锁奥义循环。',
-          actionLabel: '开启星穹祈愿', action: 'gacha_scene'
-        },
-        {
-          id: 'auction', name: '迷迷拍卖使', title: '跨城拍卖行',
-          x: 1005, color: '#ffaad4', icon: '⚖', portrait: 'por_mimi',
-          line: '迷~ 刷图爆出的【黎明秘银】和【封装粉装】直接挂这里明码标价，童叟无欺哦！',
-          actionLabel: '打开迷迷拍卖行', action: 'auction'
-        },
-        {
-          id: 'recycle', name: '物资回收处', title: '旧物折算与收购',
-          x: 1195, color: '#9ee0b8', icon: '♻', portrait: 'por_recycle',
-          line: '有多余的低阶装备、护具或黑潮材料？交给我按奥赫玛市价折算成金币吧。穿戴中与已锁定的物品绝对安全，不会误收。',
-          actionLabel: '打开物资回收处', action: 'recycle'
-        }
-      ]
+      width: 1620,
+      spawnX: 250,
+      portalX: 1365,
+      npcs: []
     },
 
     /* 3 个完整多房间副本 + 新手试炼（每房右侧留足 255px 安全区，传送门绝不被右侧按键遮挡！） */
@@ -296,27 +367,76 @@
       }
     },
 
-    /* 怪物模板 */
+    /* 怪物模板（含 8 类常驻/深渊怪物 + 3 大多阶段 Boss 原型） */
     mobDefs: {
       rush: {
-        name: '黑潮爪兵', sheet: 'mob_rush',
-        hp: 155, atk: 14, speed: 92, aggroRange: 390, atkRange: 64,
-        windTime: 0.38, hitTime: 0.14, recTime: 0.32, cooldown: 1.25,
+        name: '黑潮爪兵', sheet: 'mob_rush', ai: 'melee',
+        hp: 155, atk: 14, speed: 98, aggroRange: 400, atkRange: 64,
+        windTime: 0.36, hitTime: 0.14, recTime: 0.30, cooldown: 1.20,
         hw: 24, hh: 66, armor: 0, knockResist: 1.0
       },
+      assassin: {
+        name: '暗影突袭者', sheet: 'mob_assassin', ai: 'assassin',
+        hp: 135, atk: 17, speed: 148, aggroRange: 460, atkRange: 72,
+        windTime: 0.30, hitTime: 0.12, recTime: 0.28, cooldown: 1.05,
+        hw: 22, hh: 66, armor: 0, knockResist: 1.15
+      },
+      shield: {
+        name: '黑潮盾卫', sheet: 'mob_shield', ai: 'shield',
+        hp: 290, atk: 16, speed: 64, aggroRange: 400, atkRange: 74,
+        windTime: 0.48, hitTime: 0.16, recTime: 0.38, cooldown: 1.55,
+        hw: 28, hh: 74, armor: 60, knockResist: 0.60, frontGuard: 0.55
+      },
       caster: {
-        name: '蚀雾法师', sheet: 'mob_caster',
-        hp: 130, atk: 17, speed: 62, aggroRange: 460, atkRange: 255,
-        windTime: 0.62, hitTime: 0.16, recTime: 0.38, cooldown: 2.1,
+        name: '蚀雾法师', sheet: 'mob_caster', ai: 'ranged',
+        hp: 130, atk: 17, speed: 68, aggroRange: 460, atkRange: 265,
+        windTime: 0.62, hitTime: 0.16, recTime: 0.38, cooldown: 2.05,
         hw: 22, hh: 74, armor: 0, knockResist: 1.05
       },
+      summoner: {
+        name: '裂隙祭司', sheet: 'mob_summoner', ai: 'summoner',
+        hp: 185, atk: 15, speed: 58, aggroRange: 470, atkRange: 290,
+        windTime: 0.72, hitTime: 0.18, recTime: 0.44, cooldown: 2.6,
+        hw: 24, hh: 78, armor: 0, knockResist: 0.95
+      },
+      hexer: {
+        name: '地裂术士', sheet: 'mob_hexer', ai: 'hexer',
+        hp: 160, atk: 21, speed: 62, aggroRange: 460, atkRange: 300,
+        windTime: 0.68, hitTime: 0.16, recTime: 0.40, cooldown: 2.35,
+        hw: 22, hh: 76, armor: 0, knockResist: 1.0
+      },
+      charger: {
+        name: '黑潮狂奔蛮兽', sheet: 'mob_charger', ai: 'charger', isElite: false,
+        hp: 265, atk: 22, speed: 82, aggroRange: 450, atkRange: 220,
+        windTime: 0.72, hitTime: 0.42, recTime: 0.75, cooldown: 2.4,
+        hw: 30, hh: 72, armor: 40, knockResist: 0.55
+      },
       elite: {
-        name: '裂甲黑潮重甲兵', sheet: 'mob_elite', isElite: true,
-        hp: 620, atk: 24, speed: 56, aggroRange: 460, atkRange: 105,
-        windTime: 0.72, hitTime: 0.22, recTime: 0.45, cooldown: 1.85,
+        name: '裂甲黑潮重甲兵', sheet: 'mob_elite', ai: 'heavy', isElite: true,
+        hp: 620, atk: 24, speed: 58, aggroRange: 460, atkRange: 105,
+        windTime: 0.70, hitTime: 0.22, recTime: 0.45, cooldown: 1.85,
         hw: 36, hh: 98, armor: 120, knockResist: 0.42
+      },
+      boss_warden: {
+        name: '黑潮裂甲裁决官', sheet: 'mob_boss_warden', ai: 'boss_warden', isElite: true, isBoss: true,
+        hp: 1200, atk: 30, speed: 68, aggroRange: 520, atkRange: 118,
+        windTime: 0.66, hitTime: 0.22, recTime: 0.46, cooldown: 1.65,
+        hw: 40, hh: 112, armor: 220, knockResist: 0.25
+      },
+      boss_archon: {
+        name: '蚀星双刃代行者', sheet: 'mob_boss_archon', ai: 'boss_archon', isElite: true, isBoss: true,
+        hp: 1150, atk: 28, speed: 106, aggroRange: 540, atkRange: 104,
+        windTime: 0.50, hitTime: 0.18, recTime: 0.40, cooldown: 1.45,
+        hw: 36, hh: 108, armor: 180, knockResist: 0.30
+      },
+      boss_tyrant: {
+        name: '虚空冥炎领主', sheet: 'mob_boss_tyrant', ai: 'boss_tyrant', isElite: true, isBoss: true,
+        hp: 1260, atk: 32, speed: 62, aggroRange: 560, atkRange: 250,
+        windTime: 0.68, hitTime: 0.22, recTime: 0.48, cooldown: 1.75,
+        hw: 42, hh: 116, armor: 240, knockResist: 0.22
       }
     }
   };
+  VG.v2data.town.npcs = VG.v2data.townZones.plaza.npcs.concat(VG.v2data.townZones.market.npcs, VG.v2data.townZones.expedition.npcs);
   VG.v2data.forestRooms = VG.v2data.dungeons.dungeon_forest.rooms;
 })();

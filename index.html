@@ -8,11 +8,12 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="《翁法罗斯战记 2.3》手机横屏优先 · Q版双职业横版动作RPG · 梦叶论坛 · 星穹祈愿 · 物资回收">
+<meta name="description" content="《翁法罗斯战记 2.4》手机横屏优先 · 奥赫玛扩建 · 采药安全区 · 无尽深渊 · 全局数值与 4 部位防具">
 <title>翁法罗斯战记 · 逐火横版</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230c221d' stroke='%23b69358' stroke-width='2'/%3E%3Cpath d='M16 5c6 5 10 11 10 17-3 3-7 5-10 5s-7-2-10-5c0-6 4-12 10-17z' fill='%234ea486'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/v11.css?v=2.3.0">
-<link rel="stylesheet" href="css/v2.css?v=2.3.0">
+<link rel="stylesheet" href="css/v11.css?v=2.4.0">
+<link rel="stylesheet" href="css/v2.css?v=2.4.0">
+<link rel="stylesheet" href="css/v4.css?v=2.4.0">
 </head>
 <body>
 <!-- 竖屏打开时的简洁封面引导 -->
@@ -151,6 +152,14 @@
         <div class="title-foot">触屏：左条滑移 / 下滑下台阶 · 电脑：A/D 移动 · K/空格 跳 · J 连击 · U/I/L/O 技能</div>
       </div>
 
+      <!-- 奥赫玛扩建区域快捷切换条 -->
+      <div class="v2-town-bar" id="v2TownBar">
+        <button type="button" data-tzone="plaza">广场/工坊</button>
+        <button type="button" data-tzone="market">商贸长街</button>
+        <button type="button" data-tzone="expedition">出征/深渊</button>
+        <button type="button" data-tzone="gather">🌿 采药区</button>
+      </div>
+
       <!-- 通关兜底常驻操作条（防止任何异常导致无法退出副本！） -->
       <div class="v2-clear-bar" id="v2ClearBar">
         <span>已通关</span>
@@ -242,21 +251,27 @@
 </div>
 
 <!-- 复用原有数据/音频/系统模块（存档 100% 兼容） -->
-<script src="js/manifest-data.js?v=2.3.0"></script>
-<script src="js/audio.js?v=2.3.0"></script>
-<script src="js/v11_data.js?v=2.3.0"></script>
-<script src="js/v11_systems.js?v=2.3.0"></script>
-<script src="js/v11_ui.js?v=2.3.0"></script>
+<script src="js/manifest-data.js?v=2.4.0"></script>
+<script src="js/audio.js?v=2.4.0"></script>
+<script src="js/v2_balance.js?v=2.4.0"></script>
+<script src="js/v11_data.js?v=2.4.0"></script>
+<script src="js/v11_systems.js?v=2.4.0"></script>
+<script src="js/v11_ui.js?v=2.4.0"></script>
 
-<!-- 2.3 双职业Q版纯2D横版动作核心 & 剧情/祈愿/论坛/物资回收 -->
-<script src="js/v2_assets.js?v=2.3.0"></script>
-<script src="js/v2_audio.js?v=2.3.0"></script>
-<script src="js/v2_data.js?v=2.3.0"></script>
-<script src="js/v2_engine.js?v=2.3.0"></script>
-<script src="js/v3_gacha.js?v=2.3.0"></script>
-<script src="js/v3_forum.js?v=2.3.0"></script>
-<script src="js/v3_recycle.js?v=2.3.0"></script>
-<script src="js/v3_story.js?v=2.3.0"></script>
-<script src="js/v2_main.js?v=2.3.0"></script>
+<!-- 2.4 双职业Q版纯2D横版动作核心 & BGM/采药/深渊/三栏铁砧/寄售拍卖行 -->
+<script src="js/v2_assets.js?v=2.4.0"></script>
+<script src="js/v4_bgm.js?v=2.4.0"></script>
+<script src="js/v2_audio.js?v=2.4.0"></script>
+<script src="js/v2_data.js?v=2.4.0"></script>
+<script src="js/v4_gather.js?v=2.4.0"></script>
+<script src="js/v4_abyss.js?v=2.4.0"></script>
+<script src="js/v2_engine.js?v=2.4.0"></script>
+<script src="js/v4_anvil.js?v=2.4.0"></script>
+<script src="js/v4_auction.js?v=2.4.0"></script>
+<script src="js/v3_gacha.js?v=2.4.0"></script>
+<script src="js/v3_forum.js?v=2.4.0"></script>
+<script src="js/v3_recycle.js?v=2.4.0"></script>
+<script src="js/v3_story.js?v=2.4.0"></script>
+<script src="js/v2_main.js?v=2.4.0"></script>
 </body>
 </html>

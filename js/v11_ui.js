@@ -325,7 +325,7 @@
       ? '已达 +15 巅峰强化！'
       : '成功率 ' + Math.round(info.rate * 100) + '% ｜ 消耗：' + info.coinCost + ' 金币 + ' + info.shardCost + ' 黑潮晶屑（现有 ' + s.coins + ' 币 / ' + (s.mats.blacktide_shard || 0) + ' 晶屑）'));
     if (info.canShatter) {
-      var warn = el('div', 'v11-muted', '⚠ 警告：+10 以上失败将直接碎武器归零！（现有保护符：' + (s.items.protect_charm || 0) + ' 张）');
+      var warn = el('div', 'v11-muted', '⚠ 警告：+10 以上失败将直接碎武器归零！（现有强化保护券：' + (s.items.protect_charm || 0) + ' 张）');
       warn.style.color = '#ff9d9d';
       left.appendChild(warn);
     }
@@ -337,7 +337,7 @@
 
     var act = el('div', 'v11-row');
     if (info.canShatter) {
-      act.appendChild(btn((useProtectFlag ? '☑ 已启用保护符' : '☐ 使用强化保护符') + ' (' + (s.items.protect_charm || 0) + ')', function () {
+      act.appendChild(btn((useProtectFlag ? '☑ 已启用保护券' : '☐ 使用强化保护券') + ' (' + (s.items.protect_charm || 0) + ')', function () {
         useProtectFlag = !useProtectFlag;
         UI11.renderAnvil(panel);
       }, 'ghost small'));
@@ -350,15 +350,20 @@
     wrap.appendChild(act);
   };
 
-  /* ---------------- 3. 奇美拉杂货摊 ---------------- */
+  /* ---------------- 3. 奇美拉杂货摊（统一强化保护券 4800 金币与每日共享限购） ---------------- */
   UI11.renderShop = function (panel) {
-    var wrap = makeSubHeader(panel, '🛒 奇美拉杂货摊（剩余 ' + VG.v11.s.coins + ' 奥赫玛金币）');
+    var left = VG.v11.getProtectVoucherLeft ? VG.v11.getProtectVoucherLeft() : 10;
+    var wrap = makeSubHeader(panel, '🛒 奇美拉杂货摊（金币 ' + VG.v11.s.coins + '）');
+    var tip = el('div', 'v11-muted', '※ 【强化保护券】与迷迷拍卖行共享全存档每日限购：今日剩余 ' + left + ' / 10 张（4800 金币/张）');
+    tip.style.marginBottom = '6px';
+    wrap.appendChild(tip);
     var list = el('div', 'sub-scroll');
     VG.v11Data.shopItems.forEach(function (it) {
       var card = el('div', 'v11-card');
       var r1 = el('div', 'v11-row');
       var owned = it.matId ? (VG.v11.s.mats[it.matId] || 0) : (VG.v11.s.items[it.id] || 0);
-      r1.appendChild(el('strong', '', it.icon + ' ' + it.name + '（持有 ' + owned + '）'));
+      var limTag = it.id === 'protect_charm' ? ' · 今日剩 ' + left + '/10' : '';
+      r1.appendChild(el('strong', '', it.icon + ' ' + it.name + '（持有 ' + owned + limTag + '）'));
       var rBtns = el('div', 'v11-row');
       if (it.id === 'honey_fatigue' && owned > 0) {
         rBtns.appendChild(btn('喝一瓶', function () {
@@ -366,11 +371,13 @@
           UI11.renderShop(panel);
         }, 'ghost small'));
       }
-      rBtns.appendChild(btn(it.price + ' 金币购买', function () {
+      var buyB = btn((it.id === 'protect_charm' && left <= 0) ? '今日已售罄' : (it.price + ' 金币购买'), function () {
         var r = VG.v11.buyShopItem(it.id);
-        VG.ui.toast(r.msg, 1800, r.ok ? 'jade' : 'pink');
+        VG.ui.toast(r.msg, 2200, r.ok ? 'jade' : 'pink');
         UI11.renderShop(panel);
-      }, 'primary small'));
+      }, (it.id === 'protect_charm' && left <= 0) ? 'ghost small' : 'primary small');
+      if (it.id === 'protect_charm' && left <= 0) buyB.disabled = true;
+      rBtns.appendChild(buyB);
       r1.appendChild(rBtns);
       card.appendChild(r1);
       card.appendChild(el('div', 'v11-muted', it.desc));
@@ -721,7 +728,7 @@
     matCard.appendChild(el('div', 'v11-muted',
       '💰 金币 ' + s.coins + ' ｜ 💎 黑潮晶屑 ' + (s.mats.blacktide_shard || 0) + ' ｜ ✦ 黎明秘银 ' + (s.mats.dawn_mithril || 0) +
       ' ｜ 🧪 红药 ' + (s.items.red_potion || 0) + ' ｜ 🍯 疲劳药 ' + (s.items.honey_fatigue || 0) +
-      ' ｜ 🪙 复活币 ' + (s.items.revive_coin || 0) + ' ｜ 🛡 保护符 ' + (s.items.protect_charm || 0) + ' ｜ 🎫 深渊券 ' + (s.items.abyss_ticket || 0)));
+      ' ｜ 🪙 复活币 ' + (s.reviveCoins != null ? s.reviveCoins : 10) + ' ｜ 🛡 强化保护券 ' + (s.items.protect_charm || 0) + ' ｜ 🎫 深渊券 ' + (s.items.abyss_ticket || 0)));
     if ((s.items.honey_fatigue || 0) > 0) {
       matCard.appendChild(btn('🍯 喝一瓶蜜麦疲劳药 (+35% 疲劳)', function () {
         VG.v11.useItem('honey_fatigue');

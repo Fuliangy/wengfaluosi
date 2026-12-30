@@ -40,6 +40,12 @@
       cleared: false,
       rewardClaimed: false
     },
+    townZoneId: 'plaza',
+    strollers: [],
+    hazards: [],           // 地面紫焰危险法阵（地裂术士 / Boss）
+    vfxQuality: 'high',    // high | med | low
+    playerIdleT: 0,        // 反站桩计时
+    lastGatherHint: '',
 
     P: null,
     keys: {},
@@ -131,21 +137,25 @@
 
   function getStats() {
     var s = (VG.v11 && VG.v11.s) || {};
+    if (VG.balance && VG.balance.computePlayerStats) {
+      return VG.balance.computePlayerStats(s, E.classId);
+    }
     var rawWp = s.weapons && s.weapons[s.equippedId];
-    // 双重职业校验：跨职业武器绝不参与实际战斗属性计算！
     var validWp = (rawWp && (!VG.v11 || !VG.v11.canEquipWeapon || VG.v11.canEquipWeapon(rawWp, E.classId).ok))
       ? rawWp
-      : { atk: 12, plus: 0, refine: 1 };
-    var arm = (s.armors && s.armors[s.equippedArmorId]) || { def: 4, maxHp: 20, crit: 0 };
-    var refineMul = 1 + ((validWp.refine || 1) - 1) * 0.045;
-    var plusAtk = (validWp.plus || 0) * 3.2;
+      : { atk: 56, plus: 0, refine: 1 };
     return {
-      atk: Math.round((20 + (validWp.atk || 12) + plusAtk) * refineMul),
-      def: arm.def || 4,
-      maxHp: Math.round(150 + (arm.maxHp || 20) + (validWp.plus || 0) * 3),
-      crit: Math.min(0.65, 0.16 + (arm.crit || 0))
+      atk: Math.round((24 + (validWp.atk || 56)) * (1 + ((validWp.refine || 1) - 1) * 0.045)),
+      def: 16, maxHp: 220, mitigation: 0.06, ehp: 234, crit: 0.16, spdMul: 1.0, wpPlus: validWp.plus || 0
     };
   }
+  E.getStats = getStats;
+
+  function qScale() {
+    var q = (VG.v11 && VG.v11.s && VG.v11.s.settings && VG.v11.s.settings.vfxQuality) || E.vfxQuality || 'high';
+    return q === 'low' ? 0.35 : (q === 'med' ? 0.65 : 1.0);
+  }
+  function pCount(n) { return Math.max(1, Math.round(n * qScale())); }
 
   function frontBlocked(P, maxDist) {
     for (var i = 0; i < E.mobs.length; i++) {
@@ -235,27 +245,93 @@
     if (patch && patch.ripple != null) E.storyRipple = patch.ripple;
   };
 
-  E.enterTown = function () {
+  E.getTownZone = function () {
+    return (D.townZones && D.townZones[E.townZoneId]) || (D.townZones && D.townZones.plaza) || D.town;
+  };
+
+  E.enterTown = function (zoneId, spawnX) {
+    zoneId = (zoneId && D.townZones && D.townZones[zoneId]) ? zoneId : 'plaza';
+    var tz = D.townZones ? D.townZones[zoneId] : D.town;
+    if (VG.abyss) VG.abyss.active = false;
     E.mode = 'town';
+    E.townZoneId = zoneId;
     E.room = null;
     E.dungeon = null;
-    E.worldW = D.town.width;
-    E.P = makePlayer(D.town.spawnX);
-    E.camX = 0;
-    E.mobs = []; E.projs = []; E.loots = []; E.slashes = []; E.parts = []; E.texts = []; E.afters = []; E.wavesFx = []; E.flowerZones = []; E.ultFx = null;
+    E.worldW = tz.width;
+    E.P = makePlayer(spawnX != null ? spawnX : tz.spawnX);
+    E.camX = clamp(E.P.x - W * 0.44, 0, Math.max(0, E.worldW - W));
+    E.mobs = []; E.projs = []; E.loots = []; E.slashes = []; E.parts = []; E.texts = []; E.afters = []; E.wavesFx = []; E.flowerZones = []; E.hazards = []; E.ultFx = null;
+    E.strollers = (tz.strollers || []).map(function (st) {
+      return { x: st.x, minX: st.minX, maxX: st.maxX, spd: st.spd, dir: Math.random() < 0.5 ? 1 : -1, col: st.col, cloak: st.cloak, bark: st.bark, barkT: rnd(2, 6), ph: Math.random() * 6 };
+    });
     E.portalOpen = true; E.activeDialog = null; E.nearNpc = null;
-    E.roomFade = 0.42; E.paused = false;
+    E.roomFade = 0.36; E.paused = false;
     seedMotes('town');
+    if (VG.bgm) VG.bgm.play('town');
+    if (VG.sfx) VG.sfx.portal();
+    notify();
+  };
+
+  E.enterGather = function () {
+    if (VG.abyss) VG.abyss.active = false;
+    if (VG.gather) VG.gather.reset();
+    E.mode = 'gather';
+    E.room = null;
+    E.dungeon = null;
+    E.worldW = (VG.gather && VG.gather.width) || 1760;
+    E.P = makePlayer((VG.gather && VG.gather.spawnX) || 160);
+    E.camX = 0;
+    E.mobs = []; E.projs = []; E.loots = []; E.slashes = []; E.parts = []; E.texts = []; E.afters = []; E.wavesFx = []; E.flowerZones = []; E.hazards = []; E.ultFx = null;
+    E.portalOpen = true; E.activeDialog = null; E.nearNpc = null;
+    E.roomFade = 0.38; E.paused = false;
+    seedMotes('forest');
+    if (VG.bgm) VG.bgm.play('town');
+    if (VG.sfx) VG.sfx.portal();
+    notify();
+  };
+
+  E.startAbyssRun = function () {
+    if (!VG.abyss) return { ok: false, msg: '深渊模块未加载' };
+    var r = VG.abyss.startRun();
+    if (!r.ok) { if (VG.ui) VG.ui.toast(r.msg, 2600, 'pink'); return r; }
+    E.run = { potionsLeft: R.POTIONS_PER_RUN, trialUltUsed: false, cleared: false, rewardClaimed: false };
+    E.combo = 0; E.comboT = 0; E.maxCombo = 0; E.killsTotal = 0;
+    E.clearStats = { coins: 0, shards: 0, mithril: 0, gears: [], time: 0, isAbyss: true };
+    E.P = makePlayer(105);
+    E.enterAbyssFloor(1);
+    return { ok: true };
+  };
+
+  E.enterAbyssFloor = function (floor) {
+    if (!VG.abyss) return;
+    VG.abyss.floor = floor;
+    var room = VG.abyss.buildFloorRoom(floor);
+    E.mode = 'dungeon';
+    E.dungeonId = 'endless_abyss';
+    E.dungeon = { id: 'endless_abyss', name: '无尽极境深渊', bgKey: room.bgKey, isAbyss: true };
+    E.roomIdx = floor - 1;
+    E.room = room;
+    E.worldW = room.width;
+    E.camX = 0;
+    if (E.P) { E.P.x = 105; E.P.y = GY; E.P.vx = 0; E.P.vy = 0; E.P.grounded = true; E.P.state = 'idle'; }
+    else E.P = makePlayer(105);
+    E.mobs = []; E.wavesTriggered = room.waves.map(function () { return false; });
+    E.projs = []; E.slashes = []; E.wavesFx = []; E.flowerZones = []; E.hazards = []; E.ultFx = null;
+    E.parts = []; E.texts = []; E.afters = []; E.loots = [];
+    E.portalOpen = false; E.portalAnim = 0; E.roomFade = 0.34; E.activeDialog = null; E.nearNpc = null; E.paused = false;
+    seedMotes('abyss');
+    triggerWave(0);
+    if (VG.bgm) VG.bgm.play(room.isBossRoom ? 'boss' : 'abyss');
     if (VG.sfx) VG.sfx.portal();
     notify();
   };
 
   E.startDungeon = function (dungeonId, roomIndex) {
+    if (VG.abyss) VG.abyss.active = false;
     var dCfg = D.dungeons[dungeonId] || D.dungeons.dungeon_forest;
     if (roomIndex == null) roomIndex = 0;
 
     if (roomIndex === 0) {
-      // 完整新开一个副本 -> 重置整本共享药水(3次) / 免费奥义试用(1次) / 通关与奖励领取状态
       E.run = {
         potionsLeft: R.POTIONS_PER_RUN,
         trialUltUsed: false,
@@ -269,14 +345,12 @@
       E.combo = 0; E.comboT = 0; E.maxCombo = 0; E.killsTotal = 0;
       E.clearStats = { coins: 0, shards: 0, mithril: 0, gears: [], time: 0, isTutorial: !!dCfg.isTutorial };
       E.P = makePlayer(105);
-      // 扣除少量日常疲劳（不卡死）
       if (VG.v11 && VG.v11.s && !dCfg.isTutorial) {
         VG.v11.s.fatigue = Math.max(0, (VG.v11.s.fatigue || 0) - 8);
         VG.v11.save();
       }
     } else {
-      // 切房：严格继承 potionsLeft、trialUltUsed、rage、ultCd 与部分回血！
-      var oldHp = E.P ? E.P.hp : 150;
+      var oldHp = E.P ? E.P.hp : 220;
       var oldRage = E.P ? E.P.rage : 0;
       var oldUltCd = E.P ? E.P.ultCd : 0;
       E.P = makePlayer(100);
@@ -294,11 +368,12 @@
     E.camX = 0;
     E.mobs = [];
     E.wavesTriggered = E.room.waves.map(function () { return false; });
-    E.projs = []; E.slashes = []; E.wavesFx = []; E.flowerZones = []; E.ultFx = null;
+    E.projs = []; E.slashes = []; E.wavesFx = []; E.flowerZones = []; E.hazards = []; E.ultFx = null;
     E.parts = []; E.texts = []; E.afters = []; E.loots = [];
-    E.portalOpen = false; E.portalAnim = 0; E.roomFade = 0.45; E.activeDialog = null; E.nearNpc = null; E.paused = false;
+    E.portalOpen = false; E.portalAnim = 0; E.roomFade = 0.40; E.activeDialog = null; E.nearNpc = null; E.paused = false;
     seedMotes('forest');
     triggerWave(0);
+    if (VG.bgm) VG.bgm.play(E.room.isBossRoom ? 'boss' : 'dungeon');
     if (VG.sfx) VG.sfx.portal();
     notify();
   };
@@ -309,23 +384,41 @@
     if (!E.room || E.wavesTriggered[idx]) return;
     E.wavesTriggered[idx] = true;
     var w = E.room.waves[idx];
+    var diff = (VG.balance && VG.balance.DUNGEON_DIFFICULTY && VG.balance.DUNGEON_DIFFICULTY[E.dungeonId]) || null;
     for (var i = 0; i < w.mobs.length; i++) {
       var md = w.mobs[i];
-      var def = D.mobDefs[md.type];
+      var def = D.mobDefs[md.type] || D.mobDefs.rush;
       var sc = md.hpScale || 1.0;
-      var hp = Math.round(def.hp * sc);
+      var hp, atk, heavyMul = 2.0;
+      if (md.hp != null) {
+        hp = Math.round(md.hp);
+        atk = Math.round(md.atk != null ? md.atk : def.atk);
+        heavyMul = md.heavyMul || 2.15;
+      } else if (diff) {
+        hp = Math.round((def.isElite ? diff.eliteHp : diff.mobHp) * sc);
+        atk = Math.round((def.isElite ? diff.eliteAtk : diff.mobAtk) * Math.pow(sc, 0.35));
+        heavyMul = diff.heavyMul || 2.0;
+      } else {
+        hp = Math.round(def.hp * sc);
+        atk = Math.round(def.atk * sc);
+      }
+      var maxArmor = def.armor ? Math.round(def.armor * Math.max(1, hp / Math.max(1, def.hp) * 0.45)) : 0;
       E.mobs.push({
         id: Math.random().toString(36).slice(2, 9),
         type: md.type, def: def, name: md.name || def.name,
         x: md.x, y: GY, vx: 0, vy: 0, facing: -1,
         hp: hp, maxHp: hp, hpTrail: hp,
-        armor: def.armor ? Math.round(def.armor * sc) : 0,
-        maxArmor: def.armor ? Math.round(def.armor * sc) : 0,
+        atk: atk, heavyMul: heavyMul,
+        spdMulBase: md.spdMul || 1.0,
+        atkSpdMul: md.atkSpdMul || 1.0,
+        isAbyssBoss: !!md.isAbyssBoss,
+        phase: 1, summonCd: 6.5,
+        armor: maxArmor, maxArmor: maxArmor,
         brokenT: 0, slowT: 0,
-        state: 'idle', stateT: 0, atkCd: rnd(0.55, 1.15), atkMode: 'cleave',
+        state: 'idle', stateT: 0, atkCd: rnd(0.55, 1.1), atkMode: 'cleave',
         didHit: false, flash: 0, hitShake: 0, grounded: true, dyingT: 0, alive: true, animT: Math.random() * 6
       });
-      spawnBurst(md.x, GY - 34, 8, '#a06aff', 70);
+      spawnBurst(md.x, GY - 34, pCount(8), '#a06aff', 70);
     }
   }
 
@@ -341,8 +434,10 @@
     if (!E.showDmgNums && /^\d/.test(txt)) return;
     E.texts.push({ x: x + rnd(-8, 8), y: y, vy: -46, text: txt, col: col || '#fff5c8', s: scale || 1, t: 0, life: life || 0.72 });
   }
+  E.spawnText = spawnText;
 
   function spawnBurst(x, y, n, col, spd, grav) {
+    n = pCount(n);
     for (var i = 0; i < n; i++) {
       var ang = Math.random() * Math.PI * 2, sp = rnd(spd * 0.35, spd);
       E.parts.push({
@@ -353,11 +448,23 @@
   }
 
   function spawnSlashSpark(x, y, dir, col, n) {
+    n = pCount(n);
     for (var i = 0; i < n; i++) {
       var ang = (dir > 0 ? 0 : Math.PI) + rnd(-0.85, 0.85), sp = rnd(80, 220);
       E.parts.push({
         x: x, y: y, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 20,
         grav: 180, col: i % 3 === 0 ? '#ffffff' : col, sz: i % 2 === 0 ? 3 : 2, t: 0, life: rnd(0.14, 0.3)
+      });
+    }
+  }
+
+  function spawnButterflies(x, y, n) {
+    n = pCount(n);
+    for (var i = 0; i < n; i++) {
+      E.parts.push({
+        kind: 'bfly', x: x + rnd(-16, 16), y: y + rnd(-18, 8),
+        vx: rnd(-65, 65), vy: rnd(-85, -24), grav: -18,
+        col: '#d898ff', sz: rnd(12, 18), t: 0, life: rnd(0.55, 0.95), ph: Math.random() * 6
       });
     }
   }
@@ -402,6 +509,12 @@
     if (isCrit) mul *= 1.5;
 
     var dmg = Math.max(1, Math.round(st.atk * mul * rnd(0.94, 1.06)));
+    // 黑潮盾卫正面持盾减伤（绕背闪避或重击破甲可绕开！）
+    var hitFromFront = (m.facing < 0 && P.x < m.x) || (m.facing > 0 && P.x > m.x);
+    if (m.def.frontGuard && hitFromFront && m.armor > 0 && m.brokenT <= 0 && !opts.heavy) {
+      dmg = Math.max(1, Math.round(dmg * (1 - m.def.frontGuard)));
+      spawnText(m.x, m.y - m.def.hh - 2, '格挡', '#c8d6ee', 0.85, 0.55);
+    }
     m.hp = Math.max(0, m.hp - dmg);
     m.flash = 0.075; m.hitShake = 0.12;
     m.facing = P.x < m.x ? -1 : 1;
@@ -413,6 +526,7 @@
     var dir = P.x <= m.x ? 1 : -1;
     var col = E.classId === 'castorice' ? '#d094ff' : '#ffd97a';
     spawnSlashSpark(m.x - dir * 6, m.y - m.def.hh * 0.56, dir, isCounter ? '#ff8ca8' : col, opts.heavy ? 12 : 7);
+    if (E.classId === 'castorice') spawnButterflies(m.x, m.y - m.def.hh * 0.55, opts.heavy ? 4 : 2);
 
     var armored = m.armor > 0 && m.brokenT <= 0;
     if (armored) {
@@ -431,7 +545,7 @@
     if (isCounter) spawnText(m.x, m.y - m.def.hh - 2, '破招!', '#ff98b8', 0.95, 0.72);
     else if (isAir) spawnText(m.x, m.y - m.def.hh - 2, '凌空!', '#98ffe0', 0.85, 0.62);
 
-    spawnText(m.x - dir * 6, m.y - m.def.hh * 0.56 - 12, dmg + (isCrit ? '!' : ''), isCrit ? '#ffd95e' : '#ffffff', isCrit ? 1.2 : 0.95, 0.72);
+    spawnText(m.x - dir * 6, m.y - m.def.hh * 0.56 - 12, (VG.balance ? VG.balance.formatNum(dmg) : dmg) + (isCrit ? '!' : ''), isCrit ? '#ffd95e' : '#ffffff', isCrit ? 1.2 : 0.95, 0.72);
 
     if (m.hp <= 0) { killMob(m, dir); return; }
 
@@ -458,24 +572,31 @@
     spawnBurst(m.x, m.y - 32, 16, '#9f60ea', 135);
     if (VG.sfx) VG.sfx.enemyDie();
 
-    // 掉落体系（分色光柱：蓝/紫/粉秘银/封装粉装，真实可拾取装备）
+    // 掉落体系（深渊单层奖励由 VG.abyss.onFloorCleared 统一结算，此处仅处理普通副本掉落与视觉光柱！）
+    if (E.dungeonId === 'endless_abyss') {
+      spawnBurst(m.x, m.y - 34, m.def.isBoss ? 28 : 10, m.def.isBoss ? '#ff9ad6' : '#b878ff', m.def.isBoss ? 190 : 110);
+      return;
+    }
     if (m.def.isElite) {
       E.slowmoT = 0.5; addShake(6, 0.28);
       spawnLoot(m.x - 16, m.y - 24, 'shard', '黑潮晶屑 ×4', '#c59cff', 4, 'purple');
       var isAbyss = E.dungeonId === 'dungeon_abyss';
       var isHard = E.dungeonId === 'frontline' || isAbyss;
+      if (isHard) {
+        spawnLoot(m.x - 2, m.y - 30, 'core', '深渊蚀核 ×1', '#b478ff', 1, 'purple');
+      }
       if (Math.random() < (isAbyss ? 0.85 : isHard ? 0.55 : 0.38)) {
         spawnLoot(m.x + 14, m.y - 32, 'mithril', '【粉】黎明秘银', '#ff9ad6', 1, 'pink');
       }
-      // 概率掉落可穿戴防具（优先按副本难度！）
-      var armorChance = isAbyss ? 0.85 : (isHard ? 0.65 : 0.50);
+      // 概率掉落 4 部位可强化防具
+      var armorChance = isAbyss ? 0.85 : (isHard ? 0.70 : 0.55);
       if (Math.random() < armorChance) {
         var pool = D.armorPool.filter(function (a) { return isAbyss ? a.rarity >= 4 : (isHard ? a.rarity >= 4 : a.rarity <= 4.5); });
-        var pick = pool[Math.floor(Math.random() * pool.length)] || D.armorPool[2];
+        var pick = pool[Math.floor(Math.random() * pool.length)] || D.armorPool[5];
         spawnLoot(m.x + 32, m.y - 36, 'armor', pick.name, pick.rarity >= 4.5 ? '#ff9ad6' : '#a88eff', pick, pick.rarity >= 4.5 ? 'pink' : 'purple');
       }
     } else {
-      if (Math.random() < 0.42) spawnLoot(m.x, m.y - 22, 'shard', '黑潮晶屑', '#c59cff', 1, 'blue');
+      if (Math.random() < 0.44) spawnLoot(m.x, m.y - 22, 'shard', '黑潮晶屑', '#c59cff', 1, 'blue');
     }
   }
 
@@ -686,10 +807,13 @@
     if (E.mode === 'dungeon') {
       updateWaves();
       updateMobs(dt);
+      updateHazards(dt);
       updateLoots(dt);
       updatePortal(dt);
     } else if (E.mode === 'town') {
-      updateTownInteract();
+      updateTownInteract(dt);
+    } else if (E.mode === 'gather') {
+      updateGatherInteract(dt);
     }
     updateProjs(dt);
     updateFxOnly(dt);
@@ -741,8 +865,9 @@
       P.vx = 0;
       if (P.stateT >= 0.26) { P.state = 'idle'; P.stateT = 0; }
     } else if (P.state === 'dash') {
-      if (Math.random() < 0.65) {
-        E.afters.push({ sheet: sh.move, f: 1, x: P.x, y: P.y, facing: P.facing, t: 0, life: 0.16 });
+      if (Math.random() < (0.72 * qScale())) {
+        if (cas) spawnButterflies(P.x, P.y - 34, 1);
+        E.afters.push({ sheet: sh.move, f: 1, x: P.x, y: P.y, facing: P.facing, t: 0, life: 0.20, tint: cas ? '#c880ff' : '#ffd86e' });
       }
       if (P.stateT >= 0.19) { P.vx *= 0.45; P.state = P.grounded ? (moveInput ? 'run' : 'idle') : 'fall'; P.stateT = 0; }
     } else if (P.state === 'atk1' || P.state === 'atk2' || P.state === 'atk3') {
@@ -795,10 +920,11 @@
           E.projs.push({ from: 'player', kind: 'dawn', x: P.x + P.facing * 36, y: P.y - 42, vx: P.facing * 455, vy: 0, r: 22, life: 1.05, dmgMul: 1.75, pierce: true, hitSet: {}, col: '#ffd97a' });
           spawnBurst(P.x + P.facing * 34, P.y - 42, 10, '#fff0b8', 110, 60);
         } else {
-          // 冥镰使技能 2：骸骨龙息（穿透紫黑龙炎）
+          // 冥镰使技能 2：骸骨龙息（唤出骨龙虚影并喷吐有机流动紫黑龙炎）
           addSlashArc(P.x + P.facing * 30, P.y - 44, P.facing, 'horiz', '#d49cff');
-          E.projs.push({ from: 'player', kind: 'dragon', x: P.x + P.facing * 40, y: P.y - 46, vx: P.facing * 420, vy: 0, r: 28, life: 1.15, dmgMul: 1.85, pierce: true, hitSet: {}, col: '#c66aff' });
-          spawnBurst(P.x + P.facing * 40, P.y - 46, 18, '#d480ff', 145, 50);
+          E.projs.push({ from: 'player', kind: 'dragon', x: P.x + P.facing * 36, y: P.y - 46, vx: P.facing * 410, vy: 0, r: 32, life: 1.05, dmgMul: 1.90, pierce: true, hitSet: {}, col: '#c66aff', age: 0 });
+          spawnButterflies(P.x + P.facing * 38, P.y - 46, 5);
+          spawnBurst(P.x + P.facing * 40, P.y - 46, 12, '#d480ff', 135, 40);
         }
         if (VG.sfx) VG.sfx.wave();
       }
@@ -809,8 +935,10 @@
     } else {
       // 自由移动
       if (moveInput !== 0) {
+        E.playerIdleT = 0;
         P.facing = moveInput;
-        var spd = running ? (cas ? 252 : 242) : (cas ? 152 : 146);
+        var stSpd = (getStats().spdMul || 1.0);
+        var spd = (running ? (cas ? 252 : 242) : (cas ? 152 : 146)) * stSpd;
         P.vx += (moveInput * spd - P.vx) * Math.min(1, dt * (P.grounded ? 16 : 9));
         if (P.grounded) {
           P.state = running ? 'run' : 'walk';
@@ -823,6 +951,7 @@
           }
         }
       } else {
+        E.playerIdleT = (E.playerIdleT || 0) + dt;
         P.vx *= Math.pow(P.grounded ? 0.0008 : 0.15, dt);
         if (Math.abs(P.vx) < 4) P.vx = 0;
         if (P.grounded) P.state = 'idle';
@@ -830,6 +959,11 @@
 
       if (E.mode === 'town' && E.buf.atk > 0 && E.nearNpc) {
         E.buf.atk = 0; E.openNpcDialog(E.nearNpc); return;
+      }
+      if (E.mode === 'gather' && E.buf.atk > 0) {
+        E.buf.atk = 0;
+        if (E.nearNpc) { E.openNpcDialog(E.nearNpc); return; }
+        if (VG.gather && VG.gather.nearNode) { VG.gather.startGather(VG.gather.nearNode); return; }
       }
       if (E.buf.dash > 0 && P.cdDash <= 0) { E.buf.dash = 0; startDash(); }
       else if (E.buf.ult > 0 && E.mode === 'dungeon') { E.buf.ult = 0; startAttack('ult'); }
@@ -878,8 +1012,12 @@
     var P = E.P;
     P.atkDidActive = true; P.squash = 0.9; addShake(6.5, 0.24);
     addSlashArc(P.x + P.facing * 26, P.y - 34, P.facing, 'slam', isCas ? '#d090ff' : '#ffd95e');
-    E.wavesFx.push({ x: P.x + P.facing * 32, y: P.y, dir: P.facing, w: range, t: 0, life: 0.36, col: isCas ? '#c678ff' : '#ffd95e' });
-    spawnBurst(P.x + P.facing * 42, P.y - 4, 22, isCas ? '#d494ff' : '#ffd97a', 175, 320);
+    E.wavesFx.push({ x: P.x + P.facing * 32, y: P.y, dir: P.facing, w: range, t: 0, life: 0.42, col: isCas ? '#c678ff' : '#ffd95e', isCas: isCas, cracks: true });
+    spawnBurst(P.x + P.facing * 48, P.y - 6, 18, isCas ? '#d494ff' : '#ffd97a', 175, 340);
+    // 飞溅碎石
+    for (var ri = 0; ri < pCount(7); ri++) {
+      E.parts.push({ x: P.x + P.facing * rnd(18, range * 0.85), y: P.y - 4, vx: rnd(-110, 110) + P.facing * 50, vy: rnd(-210, -90), grav: 560, col: ri % 2 === 0 ? '#5c524a' : '#8a7a68', sz: rnd(3, 5), t: 0, life: rnd(0.38, 0.65) });
+    }
     checkMeleeHit({ x0: P.x + (P.facing > 0 ? -18 : -range), x1: P.x + (P.facing > 0 ? range : 18), y0: P.y - 102, y1: P.y + 10 },
       { hitSet: P.atkHitIds, dmgMul: dmgMul, knockX: 130, launchY: -260, armorDmg: 58, heavy: true, hitstop: 0.088, shake: 6, shakeDur: 0.22, rageGain: 10 });
     if (VG.sfx) VG.sfx.slam();
@@ -998,10 +1136,26 @@
     }
   }
 
-  /* ---------------- 怪物 AI ---------------- */
+  /* ---------------- 怪物 AI（8 原型 + 3 多阶段 Boss + 反站桩与地面预警） ---------------- */
   function updateWaves() {
     if (!E.room) return;
     for (var i = 0; i < E.room.waves.length; i++) if (!E.wavesTriggered[i] && E.P.x >= E.room.waves[i].triggerX) triggerWave(i);
+  }
+
+  function updateHazards(dt) {
+    for (var i = E.hazards.length - 1; i >= 0; i--) {
+      var h = E.hazards[i];
+      h.t += dt;
+      if (!h.fired && h.t >= h.warn) {
+        h.fired = true;
+        spawnBurst(h.x, GY - 14, 16, h.col || '#d06aff', 150, 120);
+        if (VG.sfx) VG.sfx.slam();
+        if (Math.abs(E.P.x - h.x) < h.r && E.P.y > GY - 48) {
+          tryHitPlayer(h.x, GY - 24, h.r, 34, h.dmg, E.P.x >= h.x ? 1 : -1, !!h.launch);
+        }
+      }
+      if (h.t >= h.life) E.hazards.splice(i, 1);
+    }
   }
 
   function updateMobs(dt) {
@@ -1014,6 +1168,7 @@
       if (m.slowT > 0) m.slowT = Math.max(0, m.slowT - dt);
       if (m.hpTrail > m.hp) m.hpTrail = Math.max(m.hp, m.hpTrail - m.maxHp * dt * 1.15);
       if (m.brokenT > 0) { m.brokenT = Math.max(0, m.brokenT - dt); if (m.brokenT <= 0 && m.alive) m.armor = m.maxArmor; }
+      if (m.summonCd > 0) m.summonCd = Math.max(0, m.summonCd - dt);
 
       if (!m.alive) {
         m.dyingT -= dt; m.vy += 900 * dt; m.x += m.vx * dt; m.y += m.vy * dt;
@@ -1022,7 +1177,21 @@
         continue;
       }
 
-      var spdMul = m.slowT > 0 ? 0.55 : 1.0;
+      // Boss 二阶段觉醒（血量 ≤ 55%）
+      if (m.def.isBoss && m.phase === 1 && m.hp <= m.maxHp * 0.55) {
+        m.phase = 2;
+        m.armor = m.maxArmor;
+        m.brokenT = 0;
+        spawnBurst(m.x, m.y - 50, 26, '#ff64c8', 190, 90);
+        spawnText(m.x, m.y - m.def.hh - 20, '狂怒阶段！', '#ff88d8', 1.3, 1.2);
+        addShake(6, 0.35);
+      }
+
+      var spdMul = (m.slowT > 0 ? 0.55 : 1.0) * (m.spdMulBase || 1.0) * (m.phase === 2 ? 1.12 : 1.0);
+      var aSpd = (m.atkSpdMul || 1.0) * (m.phase === 2 ? 1.12 : 1.0);
+      var atkDmg = m.atk || m.def.atk;
+      var heavyDmg = Math.round(atkDmg * (m.heavyMul || 2.15));
+      var ai = m.def.ai || (m.type === 'caster' ? 'ranged' : m.type === 'elite' ? 'heavy' : 'melee');
       m.stateT += dt;
       if (m.atkCd > 0) m.atkCd = Math.max(0, m.atkCd - dt);
       var dx = P.x - m.x, adx = Math.abs(dx), dirP = dx >= 0 ? 1 : -1;
@@ -1037,51 +1206,95 @@
           else { m.vy = 0; m.grounded = true; m.state = 'down'; m.stateT = 0; m.vx *= 0.3; }
         }
       } else if (m.state === 'down') {
-        m.vx *= Math.pow(0.02, dt); if (m.stateT >= 0.55) { m.state = 'idle'; m.stateT = 0; }
+        m.vx *= Math.pow(0.02, dt); if (m.stateT >= 0.52) { m.state = 'idle'; m.stateT = 0; }
       } else if (m.state === 'wind') {
         m.vx *= Math.pow(0.04, dt);
-        var wt = (m.type === 'elite' && m.atkMode === 'charge') ? 0.56 : m.def.windTime;
+        var wt = (m.atkMode === 'charge' ? 0.62 : m.def.windTime) / aSpd;
         if (m.stateT >= wt) {
           m.state = 'atk'; m.stateT = 0; m.didHit = false;
-          if (m.type === 'rush') m.vx = m.facing * 210 * spdMul;
-          if (m.type === 'elite' && m.atkMode === 'charge') m.vx = m.facing * 280 * spdMul;
+          if (ai === 'melee' || ai === 'assassin') m.vx = m.facing * (ai === 'assassin' ? 280 : 205) * spdMul;
+          if (ai === 'charger' || m.atkMode === 'charge') m.vx = m.facing * 310 * spdMul;
         }
       } else if (m.state === 'atk') {
-        if (m.type === 'caster' && !m.didHit) {
+        if (ai === 'ranged' && !m.didHit) {
           m.didHit = true;
-          E.projs.push({ from: 'mob', x: m.x + m.facing * 32, y: m.y - 44, vx: m.facing * 215, vy: 0, r: 10, life: 3.0, dmg: m.def.atk, col: '#c87aff' });
-        } else if (m.type === 'rush') {
-          m.vx *= Math.pow(0.18, dt);
-          if (!m.didHit && m.stateT >= 0.03) { m.didHit = true; tryHitPlayer(m.x + m.facing * 34, m.y - 34, 42, 34, m.def.atk, m.facing, false); }
-        } else if (m.type === 'elite') {
-          if (m.atkMode === 'charge') {
-            if (!m.didHit && Math.abs(P.x - m.x) < 48 && Math.abs(P.y - m.y) < 58) { m.didHit = true; tryHitPlayer(m.x, m.y - 40, 48, 46, m.def.atk, m.facing, true); }
+          E.projs.push({ from: 'mob', x: m.x + m.facing * 32, y: m.y - 44, vx: m.facing * 225, vy: 0, r: 10, life: 2.8, dmg: atkDmg, col: '#c87aff' });
+        } else if (ai === 'hexer' && !m.didHit) {
+          m.didHit = true;
+          E.hazards.push({ x: clamp(P.x, 40, E.worldW - 220), r: 52, t: 0, warn: 0.78, life: 1.25, dmg: atkDmg, fired: false, launch: false, col: '#ff64b8' });
+        } else if (ai === 'summoner' && !m.didHit) {
+          m.didHit = true;
+          if (E.mobs.filter(function (x) { return x.alive; }).length < 6) {
+            var sDef = D.mobDefs.rush;
+            var sHp = Math.round(m.maxHp * 0.42);
+            E.mobs.push({ id: Math.random().toString(36).slice(2, 9), type: 'rush', def: sDef, name: '裂隙召唤爪', x: clamp(m.x + m.facing * 52, 40, E.worldW - 240), y: GY, vx: 0, vy: 0, facing: m.facing, hp: sHp, maxHp: sHp, hpTrail: sHp, atk: Math.round(atkDmg * 0.7), heavyMul: 1.6, spdMulBase: 1.0, atkSpdMul: 1.0, armor: 0, maxArmor: 0, brokenT: 0, slowT: 0, state: 'idle', stateT: 0, atkCd: 0.9, atkMode: 'cleave', didHit: false, flash: 0, hitShake: 0, grounded: true, dyingT: 0, alive: true, animT: 0 });
+            spawnBurst(m.x + m.facing * 52, GY - 28, 12, '#78f5c8', 110);
           } else {
-            m.vx *= Math.pow(0.02, dt);
-            if (!m.didHit && m.stateT >= 0.04) {
-              m.didHit = true; addShake(5.5, 0.22); spawnBurst(m.x + m.facing * 54, GY - 4, 16, '#b06aff', 150, 320);
-              if (VG.sfx) VG.sfx.slam();
-              tryHitPlayer(m.x + m.facing * 52, m.y - 36, 58, 42, m.def.atk, m.facing, true);
-              E.projs.push({ from: 'mob_wave', x: m.x + m.facing * 54, y: GY - 10, vx: m.facing * 225, vy: 0, r: 14, life: 2.2, dmg: Math.round(m.def.atk * 0.8), col: '#c06aff' });
+            E.projs.push({ from: 'mob', x: m.x + m.facing * 32, y: m.y - 44, vx: m.facing * 230, vy: 0, r: 10, life: 2.5, dmg: atkDmg, col: '#78f5c8' });
+          }
+        } else if (ai === 'charger' || m.atkMode === 'charge') {
+          if (!m.didHit && Math.abs(P.x - m.x) < 50 && Math.abs(P.y - m.y) < 58) { m.didHit = true; tryHitPlayer(m.x, m.y - 40, 50, 46, heavyDmg * 0.85, m.facing, true); }
+        } else if (ai === 'melee' || ai === 'assassin' || ai === 'shield') {
+          m.vx *= Math.pow(0.18, dt);
+          if (!m.didHit && m.stateT >= 0.03) {
+            m.didHit = true;
+            tryHitPlayer(m.x + m.facing * 36, m.y - 34, 44, 34, atkDmg, m.facing, false);
+          }
+        } else {
+          // 重甲 / 3 大深渊 Boss
+          m.vx *= Math.pow(0.02, dt);
+          if (!m.didHit && m.stateT >= 0.04) {
+            m.didHit = true;
+            addShake(m.def.isBoss ? 6.5 : 5, 0.24);
+            spawnBurst(m.x + m.facing * 54, GY - 4, 16, m.def.isBoss ? '#ff80d4' : '#b06aff', 150, 320);
+            if (VG.sfx) VG.sfx.slam();
+            if (m.atkMode === 'heavy_slam') {
+              tryHitPlayer(m.x + m.facing * 58, m.y - 36, 76, 46, heavyDmg, m.facing, true);
+              E.projs.push({ from: 'mob_wave', x: m.x + m.facing * 54, y: GY - 10, vx: m.facing * 245, vy: 0, r: 16, life: 2.4, dmg: atkDmg, col: '#ff64b8' });
+              if (m.phase === 2) E.projs.push({ from: 'mob_wave', x: m.x - m.facing * 54, y: GY - 10, vx: -m.facing * 235, vy: 0, r: 16, life: 2.4, dmg: atkDmg, col: '#ff64b8' });
+            } else if (m.atkMode === 'hazard_rain') {
+              var nH = m.phase === 2 ? 3 : 2;
+              for (var hi = 0; hi < nH; hi++) {
+                E.hazards.push({ x: clamp(P.x + (hi - (nH - 1) * 0.5) * 115, 50, E.worldW - 220), r: 54, t: 0, warn: 0.85 + hi * 0.14, life: 1.4, dmg: heavyDmg * 0.78, fired: false, launch: true, col: '#d866ff' });
+              }
+            } else {
+              tryHitPlayer(m.x + m.facing * 52, m.y - 36, 62, 42, atkDmg, m.facing, true);
+              E.projs.push({ from: 'mob_wave', x: m.x + m.facing * 54, y: GY - 10, vx: m.facing * 225, vy: 0, r: 14, life: 2.2, dmg: Math.round(atkDmg * 0.82), col: '#c06aff' });
             }
           }
         }
-        var ht = (m.type === 'elite' && m.atkMode === 'charge') ? 0.34 : m.def.hitTime;
-        if (m.stateT >= ht) { m.state = 'rec'; m.stateT = 0; m.atkCd = m.def.cooldown * rnd(0.85, 1.15); }
+        var ht = (ai === 'charger' || m.atkMode === 'charge') ? 0.38 : m.def.hitTime;
+        if (m.stateT >= ht) { m.state = 'rec'; m.stateT = 0; m.atkCd = (m.def.cooldown / aSpd) * rnd(0.85, 1.15); }
       } else if (m.state === 'rec') {
         m.vx *= Math.pow(0.04, dt); if (m.stateT >= m.def.recTime) { m.state = 'idle'; m.stateT = 0; }
       } else {
         m.facing = dirP;
         if (adx < m.def.aggroRange) {
-          if (m.type === 'caster') {
-            if (adx < 120) { m.vx = -dirP * m.def.speed * 1.15 * spdMul; m.state = 'move'; }
-            else if (adx > 250) { m.vx = dirP * m.def.speed * spdMul; m.state = 'move'; }
+          if (ai === 'ranged' || ai === 'summoner' || ai === 'hexer') {
+            if (adx < 130) { m.vx = -dirP * m.def.speed * 1.2 * spdMul; m.state = 'move'; }
+            else if (adx > 270) { m.vx = dirP * m.def.speed * spdMul; m.state = 'move'; }
             else { m.vx *= Math.pow(0.05, dt); m.state = 'idle'; }
-            if (adx <= m.def.atkRange && adx >= 80 && m.atkCd <= 0) { m.state = 'wind'; m.stateT = 0; m.vx = 0; }
+            // 仅在屏幕内且在有效射程才起手施法（禁止屏幕外偷袭！）
+            var onScreen = m.x > E.camX + 20 && m.x < E.camX + W - 20;
+            if (onScreen && adx <= m.def.atkRange && adx >= 85 && m.atkCd <= 0) { m.state = 'wind'; m.stateT = 0; m.vx = 0; }
           } else {
-            if (adx <= m.def.atkRange && m.atkCd <= 0) {
+            // 反站桩：若玩家长时间原地站立，精英/Boss 提高突进或地裂法阵倾向
+            var antiTurret = (E.playerIdleT > 2.2 && (m.def.isElite || m.def.isBoss));
+            if ((adx <= m.def.atkRange || antiTurret) && m.atkCd <= 0) {
               m.state = 'wind'; m.stateT = 0; m.vx = 0;
-              if (m.type === 'elite') m.atkMode = (adx > 78 && Math.random() < 0.42) ? 'charge' : 'cleave';
+              if (m.def.isBoss) {
+                var roll = Math.random();
+                if (antiTurret || (ai === 'boss_tyrant' && roll < 0.48)) m.atkMode = 'hazard_rain';
+                else if (roll < 0.34) m.atkMode = 'heavy_slam';
+                else if (adx > 84 && roll < 0.68) m.atkMode = 'charge';
+                else m.atkMode = 'cleave';
+              } else if (m.type === 'elite') {
+                m.atkMode = (adx > 78 && Math.random() < 0.42) ? 'charge' : (Math.random() < 0.35 ? 'heavy_slam' : 'cleave');
+              } else if (ai === 'charger') {
+                m.atkMode = 'charge';
+              } else {
+                m.atkMode = 'cleave';
+              }
             } else {
               m.vx = dirP * m.def.speed * spdMul; m.state = 'move';
             }
@@ -1089,12 +1302,13 @@
         } else { m.vx *= Math.pow(0.08, dt); m.state = 'idle'; }
       }
 
+      // 防止近战怪完全重叠，保留舒适群攻聚怪手感
       if (m.grounded && m.state !== 'down') {
         for (var j = 0; j < E.mobs.length; j++) {
           if (j === i) continue;
           var o = E.mobs[j]; if (!o.alive || !o.grounded) continue;
-          var sep = m.x - o.x, minD = (m.def.hw + o.def.hw) * 0.92;
-          if (Math.abs(sep) < minD) m.vx += (sep === 0 ? (i < j ? -1 : 1) : (sep > 0 ? 1 : -1)) * (minD - Math.abs(sep)) * 5.2;
+          var sep = m.x - o.x, minD = (m.def.hw + o.def.hw) * 1.02;
+          if (Math.abs(sep) < minD) m.vx += (sep === 0 ? (i < j ? -1 : 1) : (sep > 0 ? 1 : -1)) * (minD - Math.abs(sep)) * 6.0;
         }
       }
 
@@ -1108,12 +1322,13 @@
     var P = E.P;
     if (P.invul > 0 || P.state === 'dead') return;
     if (Math.abs(P.x - cx) < hx && Math.abs((P.y - 36) - cy) < hy + 28) {
-      var def = getStats().def;
-      var actual = Math.max(4, Math.round((dmg - def * 0.32) * rnd(0.9, 1.1)));
+      var st = getStats();
+      var mit = st.mitigation != null ? st.mitigation : Math.min(0.72, st.def / (st.def + 260));
+      var actual = Math.max(4, Math.round(dmg * (1 - mit) * rnd(0.92, 1.08)));
       P.hp = Math.max(0, P.hp - actual);
       P.flash = 0.14; P.invul = launch ? 0.85 : 0.58; P.facing = -dir;
       E.hitstop = Math.max(E.hitstop, 0.06); addShake(launch ? 5.5 : 3.2, 0.18);
-      spawnText(P.x, P.y - 78, '-' + actual, '#ff687c', launch ? 1.2 : 1.0, 0.8);
+      spawnText(P.x, P.y - 78, '-' + (VG.balance ? VG.balance.formatNum(actual) : actual), '#ff687c', launch ? 1.2 : 1.0, 0.8);
       spawnBurst(P.x, P.y - 38, 10, '#ff708c', 120);
       if (VG.sfx) VG.sfx.hurt();
 
@@ -1171,6 +1386,8 @@
     if (l.kind === 'shard') {
       E.clearStats.shards += l.val;
       if (VG.v11) VG.v11.s.mats.blacktide_shard = (VG.v11.s.mats.blacktide_shard || 0) + l.val;
+    } else if (l.kind === 'core') {
+      if (VG.v11) VG.v11.s.mats.abyss_core = (VG.v11.s.mats.abyss_core || 0) + l.val;
     } else if (l.kind === 'mithril') {
       E.clearStats.mithril += l.val;
       if (VG.v11) VG.v11.s.mats.dawn_mithril = (VG.v11.s.mats.dawn_mithril || 0) + l.val;
@@ -1178,7 +1395,12 @@
       E.clearStats.gears.push(l.val.name);
       if (VG.v11) {
         if (!VG.v11.s.armors) VG.v11.s.armors = {};
-        VG.v11.s.armors[l.val.id] = Object.assign({}, l.val);
+        var armCopy = Object.assign({ plus: 0 }, l.val);
+        if (VG.balance && VG.balance.getArmorPieceStats) {
+          var ps = VG.balance.getArmorPieceStats(armCopy);
+          armCopy.def = ps.def; armCopy.maxHp = ps.maxHp; armCopy.crit = ps.crit;
+        }
+        VG.v11.s.armors[l.val.id] = armCopy;
       }
     }
     if (VG.v11) VG.v11.save();
@@ -1189,7 +1411,23 @@
     var allW = E.wavesTriggered.every(Boolean);
     var alive = E.mobs.filter(function (m) { return m.alive; }).length;
     if (!E.portalOpen && allW && alive === 0) {
-      if (E.room.isBossRoom) {
+      // 无尽深渊分支（仅在活跃挑战中触发，杜绝仿真退出后的幽灵休整弹窗！）
+      if (E.dungeonId === 'endless_abyss' && VG.abyss && VG.abyss.active) {
+        E.portalOpen = true;
+        var res = VG.abyss.onFloorCleared(VG.abyss.floor);
+        if (res.isRestCamp) {
+          // 每 5 层 Boss 后进入阶段休整营地（回 40% 血，不刷新药水与免费奥义！）
+          var heal = Math.round(E.P.maxHp * 0.40);
+          E.P.hp = Math.min(E.P.maxHp, E.P.hp + heal);
+          E.clearInputs();
+          E.mode = 'abyss_rest';
+          if (VG.sfx) VG.sfx.clear();
+          notify();
+          return;
+        }
+        if (VG.sfx) VG.sfx.portal();
+        if (VG.ui) VG.ui.toast('第 ' + VG.abyss.floor + ' 层清空！进入光门前往第 ' + (VG.abyss.floor + 1) + ' 层 →', 1800, 'jade');
+      } else if (E.room.isBossRoom) {
         // 完整通关结算！分离 cleared 与 rewardClaimed，并持久化待确认快照（绝不重复发 6000 金币！）
         for (var k = E.loots.length - 1; k >= 0; k--) { collectLoot(E.loots[k]); E.loots.splice(k, 1); }
         E.portalOpen = true;
@@ -1231,27 +1469,63 @@
     }
     if (E.portalOpen) {
       E.portalAnim += dt;
-      if (E.room && !E.room.isBossRoom && Math.abs(E.P.x - E.room.portalX) < 34 && E.P.grounded) {
+      if (E.dungeonId === 'endless_abyss' && VG.abyss && E.room && !E.room.isBossRoom && Math.abs(E.P.x - E.room.portalX) < 38 && E.P.grounded) {
+        E.enterAbyssFloor(VG.abyss.floor + 1);
+      } else if (E.room && !E.room.isBossRoom && Math.abs(E.P.x - E.room.portalX) < 34 && E.P.grounded) {
         E.startDungeon(E.dungeonId, E.roomIdx + 1);
       }
     }
   }
 
-  function updateTownInteract() {
-    var near = null, bd = 72;
-    for (var i = 0; i < D.town.npcs.length; i++) {
-      var d = Math.abs(E.P.x - D.town.npcs[i].x);
-      if (d < bd) { bd = d; near = D.town.npcs[i]; }
+  function updateTownInteract(dt) {
+    var tz = E.getTownZone();
+    var npcs = tz.npcs || [];
+    var near = null, bd = 76;
+    for (var i = 0; i < npcs.length; i++) {
+      var d = Math.abs(E.P.x - npcs[i].x);
+      if (d < bd) { bd = d; near = npcs[i]; }
     }
     E.nearNpc = near;
-    if (Math.abs(E.P.x - D.town.portalX) < 38 && E.P.grounded) {
+
+    // 城镇漫步居民动态
+    for (var s = 0; s < E.strollers.length; s++) {
+      var st = E.strollers[s];
+      st.x += st.dir * st.spd * dt;
+      if (st.x <= st.minX) { st.x = st.minX; st.dir = 1; }
+      if (st.x >= st.maxX) { st.x = st.maxX; st.dir = -1; }
+      st.barkT -= dt;
+      if (st.barkT <= 0) st.barkT = rnd(5.5, 9.5);
+    }
+
+    // 区域之间无缝切换门
+    if (tz.leftGate && Math.abs(E.P.x - tz.leftGate.x) < 28 && E.P.grounded) {
+      var targetL = D.townZones[tz.leftGate.to];
+      E.enterTown(tz.leftGate.to, targetL && targetL.rightGate ? targetL.rightGate.x - 78 : targetL.width - 260);
+      return;
+    }
+    if (tz.rightGate && Math.abs(E.P.x - tz.rightGate.x) < 28 && E.P.grounded) {
+      var targetR = D.townZones[tz.rightGate.to];
+      E.enterTown(tz.rightGate.to, targetR && targetR.leftGate ? targetR.leftGate.x + 78 : 220);
+      return;
+    }
+    if (tz.portalX && Math.abs(E.P.x - tz.portalX) < 38 && E.P.grounded) {
       if (VG.ui && VG.ui.openDungeonGate) {
-        E.P.x = D.town.portalX - 54;
+        E.P.x = tz.portalX - 58;
         E.clearInputs();
         VG.ui.openDungeonGate();
       } else {
         E.startDungeon('dungeon_forest', 0);
       }
+    }
+  }
+
+  function updateGatherInteract(dt) {
+    if (!VG.gather) return;
+    VG.gather.update(dt, E.P);
+    if (Math.abs(E.P.x - VG.gather.anna.x) < 70) E.nearNpc = VG.gather.anna;
+    else E.nearNpc = null;
+    if (Math.abs(E.P.x - VG.gather.exitX) < 28 && E.P.grounded) {
+      E.enterTown('expedition', 430);
     }
   }
 
@@ -1282,6 +1556,8 @@
       drawStoryBackdrop(ctx);
     } else if (E.mode === 'town' || E.mode === 'title') {
       drawTownScene(ctx);
+    } else if (E.mode === 'gather') {
+      drawGatherScene(ctx);
     } else {
       drawDungeonScene(ctx);
     }
@@ -1290,8 +1566,9 @@
       ctx.save();
       ctx.translate(-Math.round(E.camX), 0);
       drawFlowerZones(ctx);
+      drawHazards(ctx);
       drawAfters(ctx);
-      if (E.mode !== 'town' && E.mode !== 'title') drawMobs(ctx);
+      if (E.mode !== 'town' && E.mode !== 'title' && E.mode !== 'gather') drawMobs(ctx);
       if (E.P) drawPlayer(ctx);
       drawProjs(ctx);
       drawSlashes(ctx);
@@ -1426,6 +1703,7 @@
   }
 
   function drawTownScene(ctx) {
+    var tz = E.getTownZone();
     var bg = A2.img.bg_okhema;
     if (bg) {
       var tw = bg.naturalWidth || bg.width;
@@ -1435,31 +1713,143 @@
     }
     ctx.save();
     ctx.translate(-Math.round(E.camX), 0);
-    ctx.fillStyle = 'rgba(54,34,18,0.20)'; ctx.fillRect(0, GY + 1, E.worldW, 3);
-    for (var i = 0; i < D.town.npcs.length; i++) drawTownNpc(ctx, D.town.npcs[i]);
-    drawPortal(ctx, D.town.portalX, GY, true, '哀丽秘榭密林');
+    ctx.fillStyle = 'rgba(54,34,18,0.22)'; ctx.fillRect(0, GY + 1, E.worldW, 3);
+
+    // 飘动奥赫玛太阳旗帜（生活气息装饰）
+    var bn = A2.img.town_banner;
+    if (bn) {
+      for (var bx = 180; bx < E.worldW - 180; bx += 320) {
+        var sway = Math.sin(E.time * 2.4 + bx * 0.02) * 3;
+        ctx.save(); ctx.translate(bx, GY - 150); ctx.rotate(sway * 0.015);
+        ctx.drawImage(bn, -16, 0, 32, 80); ctx.restore();
+      }
+    }
+
+    // 中央广场喷泉 + 流水光晕
+    if (tz.fountainX && A2.img.town_fountain) {
+      var fn = A2.img.town_fountain;
+      drawShadow(ctx, tz.fountainX, GY + 2, 66);
+      ctx.drawImage(fn, Math.round(tz.fountainX - 80), GY - 126, 160, 132);
+      ctx.fillStyle = 'rgba(195,248,255,' + (0.45 + 0.3 * Math.sin(E.time * 5)) + ')';
+      ctx.fillRect(Math.round(tz.fountainX - 2), GY - 108 - Math.abs(Math.sin(E.time * 8)) * 6, 4, 8);
+    }
+
+    // 3. 城镇漫步居民动态：使用细腻像素轮廓（斗篷+发丝+腰带），消除简陋圆点棍人
+    for (var s = 0; s < E.strollers.length; s++) {
+      var st = E.strollers[s];
+      var bob = Math.abs(Math.sin(E.time * 6 + st.ph)) * 1.5;
+      var sx = Math.round(st.x), sy = GY;
+      drawShadow(ctx, sx, sy + 1, 9);
+      ctx.fillStyle = st.cloak;
+      ctx.beginPath(); ctx.moveTo(sx - 6, sy - 8); ctx.lineTo(sx - 5, sy - 27 - bob); ctx.lineTo(sx + 5, sy - 27 - bob); ctx.lineTo(sx + 6, sy - 8); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = 'rgba(255,224,158,0.65)'; ctx.fillRect(sx - 5, sy - 19 - bob, 10, 2);
+      ctx.fillStyle = '#f2d3bc'; ctx.beginPath(); ctx.arc(sx, sy - 33 - bob, 5.5, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = st.col; ctx.beginPath(); ctx.arc(sx, sy - 35 - bob, 5.8, Math.PI, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3a2c24'; ctx.fillRect(sx - 3, sy - 8, 2.5, 8); ctx.fillRect(sx + 1, sy - 8, 2.5, 8);
+      if (st.barkT < 2.2 && E.mode === 'town') {
+        ctx.save(); ctx.font = '9px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+        var bw = st.bark.length * 9.5 + 12;
+        ctx.fillStyle = 'rgba(12,26,22,0.85)'; ctx.fillRect(sx - bw * 0.5, sy - 64, bw, 15);
+        ctx.strokeStyle = 'rgba(202,170,104,0.75)'; ctx.lineWidth = 1; ctx.strokeRect(sx - bw * 0.5, sy - 64, bw, 15);
+        ctx.fillStyle = '#f2e8cc'; ctx.fillText(st.bark, sx, sy - 53);
+        ctx.restore();
+      }
+    }
+
+    var npcs = tz.npcs || [];
+    for (var i = 0; i < npcs.length; i++) drawTownNpc(ctx, npcs[i]);
+    if (tz.leftGate) drawPortal(ctx, tz.leftGate.x, GY, true, tz.leftGate.label);
+    if (tz.rightGate) drawPortal(ctx, tz.rightGate.x, GY, true, tz.rightGate.label);
+    if (tz.portalX) drawPortal(ctx, tz.portalX, GY, true, '出征副本光门');
+    ctx.restore();
+  }
+
+  function drawGatherScene(ctx) {
+    var bg = A2.img.bg_gather_far || A2.img.bg_forest_far;
+    if (bg) {
+      var fw = bg.naturalWidth || bg.width;
+      var ox = -(Math.round(E.camX * 0.25) % fw);
+      if (ox > 0) ox -= fw;
+      for (var x = ox; x < W + fw; x += fw) ctx.drawImage(bg, x, -4, fw, H - 14);
+    }
+    var gr = A2.img.forest_ground;
+    ctx.save();
+    ctx.translate(-Math.round(E.camX), 0);
+    if (gr) {
+      var gw = gr.naturalWidth || gr.width, startX = Math.floor(E.camX / gw) * gw;
+      for (var gx = startX; gx < E.camX + W + gw; gx += gw) ctx.drawImage(gr, gx, GY - 14, gw, 80);
+    }
+    if (VG.gather) {
+      drawPortal(ctx, VG.gather.exitX, GY, true, '返回奥赫玛');
+      // 安娜 NPC（Q 版少女旅人造型变体）
+      var an = VG.gather.anna;
+      drawShadow(ctx, an.x, GY + 2, 22);
+      var tIm = A2.img.traveler_female;
+      if (tIm) {
+        var tw = tIm.naturalWidth || tIm.width, th = tIm.naturalHeight || tIm.height, sc = 96 / Math.max(1, th);
+        ctx.drawImage(tIm, Math.round(an.x - tw * sc * 0.5), Math.round(GY - 96), Math.round(tw * sc), 96);
+      }
+      ctx.save(); ctx.font = 'bold 9.5px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(14,32,24,0.88)'; ctx.fillRect(an.x - 36, GY - 114, 72, 14);
+      ctx.strokeStyle = '#9ae0b4'; ctx.strokeRect(an.x - 36, GY - 114, 72, 14);
+      ctx.fillStyle = '#e8ffe8'; ctx.fillText('采药姑娘 安娜', an.x, GY - 104); ctx.restore();
+
+      // 药草与秘银矿脉节点
+      for (var i = 0; i < VG.gather.nodes.length; i++) {
+        var nd = VG.gather.nodes[i];
+        var img = A2.img[nd.iconKey];
+        var ready = nd.cd <= 0;
+        var isNear = VG.gather.nearNode && VG.gather.nearNode.id === nd.id;
+        ctx.save();
+        if (!ready) ctx.globalAlpha = 0.28;
+        if (img) ctx.drawImage(img, Math.round(nd.x - 30), Math.round(GY - 56), 60, 60);
+        if (ready && nd.special) {
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.fillStyle = 'rgba(255,148,220,' + (0.28 + 0.2 * Math.sin(E.time * 5)) + ')';
+          ctx.beginPath(); ctx.arc(nd.x, GY - 22, 26, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+        ctx.save(); ctx.font = 'bold 9px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+        ctx.fillStyle = ready ? (isNear ? '#fff4be' : '#d8f5dc') : '#8aa296';
+        ctx.lineWidth = 3; ctx.strokeStyle = '#0c1a14';
+        var txt = ready ? (isNear ? ('[攻击/点击] 采' + nd.name) : nd.name) : (Math.ceil(nd.cd) + 's');
+        ctx.strokeText(txt, nd.x, GY - 60); ctx.fillText(txt, nd.x, GY - 60);
+        if (VG.gather.activeNode && VG.gather.activeNode.id === nd.id) {
+          var p = Math.min(1, VG.gather.progress / VG.gather.gatherDur);
+          ctx.fillStyle = 'rgba(10,22,18,0.9)'; ctx.fillRect(nd.x - 26, GY - 76, 52, 8);
+          ctx.fillStyle = nd.special ? '#ff98d4' : '#7ef0be'; ctx.fillRect(nd.x - 24, GY - 74, 48 * p, 4);
+        }
+        ctx.restore();
+      }
+    }
     ctx.restore();
   }
 
   function drawTownNpc(ctx, n) {
     var x = Math.round(n.x), y = GY;
     var isNear = (E.mode === 'town') && E.nearNpc && E.nearNpc.id === n.id;
-    var bob = (n.id === 'auction' || n.id === 'gacha') ? Math.round(Math.sin(E.time * 3.2 + x * 0.02) * 2) : 0;
-    drawShadow(ctx, x, y + 1, n.id === 'anvil' || n.id === 'shop' ? 50 : 40);
-    var map = { anvil: 'town_forge', shop: 'town_shop', gacha: 'town_altar', auction: 'town_mimi', recycle: 'town_recycle' };
-    var spr = A2.img[map[n.id]];
+    var bob = (n.id === 'auction' || n.id === 'gacha' || n.id === 'abyss_gate') ? Math.round(Math.sin(E.time * 3.2 + x * 0.02) * 2) : 0;
+    drawShadow(ctx, x, y + 1, n.id === 'anvil' || n.id === 'shop' ? 50 : 42);
+    var map = { anvil: 'town_forge', shop: 'town_shop', gacha: 'town_altar', auction: 'town_mimi', recycle: 'town_recycle', gather_gate: 'town_gate_gather', monument: 'town_monument', abyss_gate: 'prop_portal' };
+    var spr = A2.img[n.propKey || map[n.id]];
     if (spr) {
       var sw = spr.naturalWidth || spr.width, sh = spr.naturalHeight || spr.height;
       ctx.save();
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
       ctx.drawImage(spr, Math.round(x - sw * 0.5), Math.round(y - sh + 4 + bob), sw, sh);
+      if (n.id === 'anvil') {
+        // 铁匠炉火动态闪烁火星
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = 'rgba(255,156,56,' + (0.22 + 0.16 * Math.sin(E.time * 9)) + ')';
+        ctx.beginPath(); ctx.arc(x - 16, y - 34, 22, 0, Math.PI * 2); ctx.fill();
+      }
       ctx.restore();
     }
     if (E.mode === 'title') return;
     ctx.save();
     ctx.font = 'bold 9.5px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
-    var ly = y - (spr ? Math.max(106, (spr.naturalHeight || 100) + 2) : 106), tw2 = Math.max(58, n.name.length * 10 + 14);
+    var ly = y - (spr ? Math.max(106, (spr.naturalHeight || 100) + 2) : 106), tw2 = Math.max(60, n.name.length * 10 + 14);
     ctx.fillStyle = isNear ? 'rgba(32,26,16,0.92)' : 'rgba(14,24,20,0.78)';
     ctx.fillRect(x - tw2 * 0.5, ly - 10, tw2, 13);
     ctx.strokeStyle = isNear ? '#f2cf78' : '#8a6f40'; ctx.lineWidth = 1;
@@ -1468,21 +1858,24 @@
     ctx.fillText(n.name, x, ly);
     if (isNear) {
       var by = ly - 16 + Math.sin(E.time * 6) * 2;
-      ctx.fillStyle = 'rgba(14,36,30,0.95)'; ctx.fillRect(x - 24, by - 9, 48, 13);
-      ctx.strokeStyle = '#d8b468'; ctx.strokeRect(x - 24, by - 9, 48, 13);
-      ctx.fillStyle = '#ffeab0'; ctx.fillText('对话', x, by);
+      ctx.fillStyle = 'rgba(14,36,30,0.95)'; ctx.fillRect(x - 26, by - 9, 52, 13);
+      ctx.strokeStyle = '#d8b468'; ctx.strokeRect(x - 26, by - 9, 52, 13);
+      ctx.fillStyle = '#ffeab0'; ctx.fillText('交互', x, by);
     }
     ctx.restore();
   }
 
   function drawDungeonScene(ctx) {
-    var bgKey = (E.dungeon && E.dungeon.bgKey) || 'bg_forest_far';
+    var bgKey = (E.room && E.room.bgKey) || (E.dungeon && E.dungeon.bgKey) || 'bg_forest_far';
     var far = A2.img[bgKey] || A2.img.bg_forest_far;
     if (far) {
       var fw = far.naturalWidth || far.width;
       var ox = -(Math.round(E.camX * 0.18) % fw);
       if (ox > 0) ox -= fw;
       for (var x = ox; x < W + fw; x += fw) ctx.drawImage(far, x, -6, fw, H - 24);
+    }
+    if (E.room && E.room.tint) {
+      ctx.fillStyle = E.room.tint; ctx.fillRect(0, 0, W, H);
     }
     var fogG = ctx.createLinearGradient(0, 175, 0, GY + 8);
     fogG.addColorStop(0, 'rgba(38,34,62,0)');
@@ -1583,7 +1976,55 @@
     var alpha = (P.invul > 0 && P.state !== 'dash' && Math.floor(E.time * 18) % 2 === 0) ? 0.55 : 1.0;
     var breathe = (P.state === 'idle') ? Math.sin(E.time * 3.1) * 0.015 : 0;
     var sq = P.squash * 0.08;
+
+    // 强化等级武器光效（叠合职业主色，绝不糊脸覆盖本体！）
+    var wpPlus = (getStats().wpPlus) || 0;
+    var tier = (VG.balance && VG.balance.getWeaponAuraTier) ? VG.balance.getWeaponAuraTier(wpPlus) : 0;
+    if (tier >= 1) {
+      var cas = E.classId === 'castorice';
+      var auraCols = ['', 'rgba(220,235,255,0.28)', 'rgba(138,162,255,0.38)', 'rgba(255,212,96,0.46)', 'rgba(255,112,72,0.52)', cas ? 'rgba(224,132,255,0.62)' : 'rgba(255,232,126,0.65)'];
+      ctx.save(); ctx.globalCompositeOperation = 'lighter';
+      var rA = 26 + tier * 6 + Math.sin(E.time * (4 + tier)) * 3;
+      var gr = ctx.createRadialGradient(P.x, P.y - 40, 4, P.x, P.y - 40, rA);
+      gr.addColorStop(0, auraCols[tier]);
+      gr.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(P.x, P.y - 40, rA, 0, Math.PI * 2); ctx.fill();
+      if (tier >= 3 && Math.random() < (0.14 * tier * qScale())) {
+        E.parts.push({ x: P.x + rnd(-18, 18), y: P.y - rnd(10, 68), vx: rnd(-12, 12), vy: rnd(-38, -16), grav: -10, col: tier >= 5 ? (cas ? '#f4b0ff' : '#fff2a0') : (tier >= 4 ? '#ff8856' : '#ffd86a'), sz: tier >= 5 ? 3 : 2, t: 0, life: 0.42 });
+      }
+      ctx.restore();
+    }
+
     A2.drawFrame(ctx, sheet, f, P.x, P.y, P.facing, { scaleX: 1 + sq * 0.7 - breathe * 0.4, scaleY: 1 - sq + breathe, alpha: alpha, white: P.flash > 0.02 });
+  }
+
+  function drawHazards(ctx) {
+    for (var i = 0; i < E.hazards.length; i++) {
+      var h = E.hazards[i];
+      var ratio = Math.min(1, h.t / h.warn);
+      ctx.save();
+      if (!h.fired) {
+        ctx.fillStyle = 'rgba(255,68,148,' + (0.14 + ratio * 0.28) + ')';
+        ctx.fillRect(h.x - h.r, GY - 8, h.r * 2, 12);
+        ctx.strokeStyle = 'rgba(255,156,214,0.92)'; ctx.lineWidth = 2;
+        ctx.strokeRect(h.x - h.r, GY - 8, h.r * 2, 12);
+        ctx.fillStyle = '#ffd2ee'; ctx.fillRect(h.x - h.r * ratio, GY - 12, h.r * 2 * ratio, 3);
+      } else {
+        var fp = (h.t - h.warn) / Math.max(0.1, h.life - h.warn);
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.globalAlpha = Math.max(0, 1 - fp);
+        var fl = A2.img.fx_nether_flame;
+        if (fl) {
+          ctx.save(); ctx.translate(h.x, GY - 4); ctx.rotate(-Math.PI * 0.5);
+          ctx.drawImage(fl, 0, -h.r * 0.9, 130 * (1 - fp * 0.25), h.r * 1.8);
+          ctx.restore();
+        } else {
+          ctx.fillStyle = h.col || '#d866ff';
+          ctx.fillRect(h.x - h.r * 0.8, GY - 120 * (1 - fp * 0.4), h.r * 1.6, 124);
+        }
+      }
+      ctx.restore();
+    }
   }
 
   function drawMobs(ctx) {
@@ -1591,22 +2032,22 @@
       var m = E.mobs[i];
       drawShadow(ctx, m.x, GY + 1, (m.def.isElite ? 34 : 22) - Math.min(12, Math.max(0, GY - m.y) * 0.12));
       if (m.alive && m.state === 'wind') {
-        var wt = (m.type === 'elite' && m.atkMode === 'charge') ? 0.56 : m.def.windTime;
+        var wt = (m.atkMode === 'charge' ? 0.62 : m.def.windTime);
         var ratio = Math.min(1, m.stateT / wt);
         ctx.save();
-        var rx = m.type === 'elite' ? (m.atkMode === 'charge' ? 190 : 122) : (m.type === 'rush' ? 74 : 0);
+        var rx = m.def.isBoss ? (m.atkMode === 'charge' ? 220 : 140) : (m.type === 'elite' || m.type === 'charger' ? 190 : (m.type === 'rush' || m.type === 'assassin' || m.type === 'shield' ? 76 : 0));
         if (rx > 0) {
           var x0 = m.facing > 0 ? m.x : m.x - rx;
-          ctx.fillStyle = 'rgba(255,58,86,' + (0.14 + ratio * 0.24) + ')'; ctx.fillRect(x0, GY - 7, rx, 9);
-          ctx.fillStyle = 'rgba(255,140,150,0.85)'; ctx.fillRect(x0, GY - 7, rx * ratio, 2);
+          ctx.fillStyle = 'rgba(255,58,86,' + (0.14 + ratio * 0.28) + ')'; ctx.fillRect(x0, GY - 8, rx, 10);
+          ctx.fillStyle = 'rgba(255,148,162,0.92)'; ctx.fillRect(x0, GY - 8, rx * ratio, 2.5);
         }
         ctx.restore();
       }
-      var f = m.state === 'move' ? (Math.floor(m.animT * (m.type === 'rush' ? 7 : 3.5)) % 2) : m.state === 'wind' ? 2 : (m.state === 'atk' || m.state === 'rec') ? 3 : 0;
+      var f = m.state === 'move' ? (Math.floor(m.animT * (m.type === 'rush' || m.type === 'assassin' ? 8 : 3.8)) % 2) : m.state === 'wind' ? 2 : (m.state === 'atk' || m.state === 'rec') ? 3 : 0;
       var alpha = m.alive ? 1 : Math.max(0, m.dyingT / 0.55);
       var shake = m.hitShake > 0 ? Math.sin(E.time * 90) * 2.5 : 0;
       var rot = (!m.alive || m.state === 'down') ? (-m.facing * 0.58) : (m.state === 'airborne' ? -m.facing * 0.25 : 0);
-      A2.drawFrame(ctx, m.def.sheet, f, m.x + shake, m.y + ((!m.alive || m.state === 'down') ? -10 : 0), m.facing, { alpha: alpha, white: m.flash > 0.015, rot: rot });
+      A2.drawFrame(ctx, m.def.sheet, f, m.x + shake, m.y + ((!m.alive || m.state === 'down') ? -10 : 0), m.facing, { alpha: alpha, white: m.flash > 0.015, rot: rot, scale: m.def.isBoss ? 1.12 : 1.0 });
 
       if (m.alive && !m.def.isElite) {
         var bw = 42, bh = 4, bx = m.x - bw * 0.5, by = m.y - m.def.hh - 10;
@@ -1618,136 +2059,131 @@
     }
   }
 
-  /* ---- 职业专属奥义震撼演出 ---- */
+  /* ---- 职业专属奥义震撼演出（高精精灵素材 + 太阳日轮 / 冥龙有机火焰 + 花海蝶群） ---- */
   function drawUltFx(ctx) {
     if (!E.ultFx) return;
     var u = E.ultFx, p = u.t / u.life;
     ctx.save();
     // 暗幕聚焦（不靠刺眼大白屏！）
     ctx.fillStyle = u.kind === 'dragon_bloom'
-      ? 'rgba(18,8,32,' + (Math.sin(Math.min(1, p) * Math.PI) * 0.52) + ')'
-      : 'rgba(14,10,6,' + (Math.sin(Math.min(1, p) * Math.PI) * 0.45) + ')';
+      ? 'rgba(18,6,34,' + (Math.sin(Math.min(1, p) * Math.PI) * 0.58) + ')'
+      : 'rgba(18,12,4,' + (Math.sin(Math.min(1, p) * Math.PI) * 0.52) + ')';
     ctx.fillRect(E.camX - 40, -20, W + 80, H + 40);
 
     if (u.kind === 'dawn_sword') {
-      // 负世剑士：黎明太阳巨剑劈落 + 棱面刃光 + 地裂金纹冲击波！
-      var dropT = Math.min(1, u.t / 0.36);
-      var sy = -220 + Math.pow(dropT, 2.2) * (GY + 210);
       var tx = u.x + u.facing * 135;
+      // 阶段 1：天空旋转太阳日轮展开
+      var sunA = Math.min(1, u.t / 0.25) * Math.max(0, 1 - Math.max(0, p - 0.72) / 0.28);
       ctx.save();
-      ctx.translate(tx, Math.min(GY + 6, sy));
-      ctx.rotate(u.facing * 0.12);
-      // 外辉光
-      ctx.save();
+      ctx.translate(tx, 92);
+      ctx.rotate(u.t * 1.4);
       ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = 'rgba(255,204,82,0.34)';
-      ctx.beginPath(); ctx.moveTo(-30, -246); ctx.lineTo(30, -246); ctx.lineTo(28, -16); ctx.lineTo(0, 38); ctx.lineTo(-28, -16); ctx.closePath(); ctx.fill();
+      ctx.globalAlpha = sunA * 0.75;
+      ctx.strokeStyle = '#ffd966'; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.arc(0, 0, 62 + p * 18, 0, Math.PI * 2); ctx.stroke();
+      for (var sr = 0; sr < 12; sr++) {
+        var sa = sr * Math.PI / 6;
+        ctx.beginPath(); ctx.moveTo(Math.cos(sa) * 42, Math.sin(sa) * 42); ctx.lineTo(Math.cos(sa) * (92 + p * 28), Math.sin(sa) * (92 + p * 28)); ctx.stroke();
+      }
       ctx.restore();
-      // 刃体（双坡度金属高光 + 金色脊线）
-      ctx.fillStyle = '#d49a38';
-      ctx.beginPath(); ctx.moveTo(-19, -240); ctx.lineTo(0, -240); ctx.lineTo(0, 26); ctx.lineTo(-19, -18); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#fff3c4';
-      ctx.beginPath(); ctx.moveTo(0, -240); ctx.lineTo(19, -240); ctx.lineTo(19, -18); ctx.lineTo(0, 26); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#8a5d1c'; ctx.fillRect(-3, -238, 6, 232);
-      ctx.fillStyle = '#fffdf0'; ctx.fillRect(-1, -236, 2, 224);
-      // 太阳翼十字护手 + 宝石
-      ctx.fillStyle = '#b9832c'; ctx.beginPath(); ctx.moveTo(-52, -244); ctx.lineTo(-16, -252); ctx.lineTo(16, -252); ctx.lineTo(52, -244); ctx.lineTo(44, -233); ctx.lineTo(0, -230); ctx.lineTo(-44, -233); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#f5d27a'; ctx.fillRect(-40, -244, 80, 5);
-      ctx.fillStyle = '#fff2b0'; ctx.beginPath(); ctx.arc(0, -241, 8, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = '#754e1d'; ctx.fillRect(-6, -290, 12, 40);
-      ctx.fillStyle = '#f2ca68'; ctx.beginPath(); ctx.arc(0, -294, 8, 0, Math.PI * 2); ctx.fill();
+
+      // 阶段 2：高精黎明太阳巨剑俯冲斩落
+      var dropT = Math.min(1, u.t / 0.36);
+      var sy = -240 + Math.pow(dropT, 2.3) * (GY + 234);
+      ctx.save();
+      ctx.translate(tx, Math.min(GY + 12, sy));
+      ctx.rotate(u.facing * 0.1);
+      var swImg = A2.img.fx_dawn_sword;
+      if (swImg) {
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(swImg, -92, -330, 184, 368);
+      }
       ctx.restore();
+
+      // 阶段 3：地面裂纹爆裂与金焰扩散环
       if (u.t >= 0.36) {
         var rP = (u.t - 0.36) / 0.68;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        // 地面裂痕与金光冲击弧
-        ctx.strokeStyle = 'rgba(255,222,120,' + Math.max(0, 0.92 * (1 - rP)) + ')';
-        ctx.lineWidth = Math.max(1, 5 * (1 - rP));
-        for (var cr = -3; cr <= 3; cr++) {
-          ctx.beginPath();
-          ctx.moveTo(tx, GY);
-          ctx.lineTo(tx + cr * 46 * rP, GY + (cr % 2 === 0 ? 5 : -10 * (1 - rP)));
-          ctx.stroke();
+        ctx.save(); ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = 'rgba(255,222,120,' + Math.max(0, 0.94 * (1 - rP)) + ')';
+        ctx.lineWidth = Math.max(1, 5.5 * (1 - rP));
+        for (var cr = -4; cr <= 4; cr++) {
+          ctx.beginPath(); ctx.moveTo(tx, GY);
+          ctx.lineTo(tx + cr * 44 * rP, GY + (cr % 2 === 0 ? 6 : -14 * (1 - rP * 0.5))); ctx.stroke();
         }
-        ctx.strokeStyle = 'rgba(255,244,190,' + Math.max(0, 0.95 * (1 - rP)) + ')';
-        ctx.lineWidth = Math.max(1, 7 * (1 - rP));
-        ctx.beginPath(); ctx.arc(tx, GY - 6, 20 + rP * 195, Math.PI, 0); ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,196,74,' + Math.max(0, 0.65 * (1 - rP)) + ')';
-        ctx.lineWidth = Math.max(1, 16 * (1 - rP));
-        ctx.beginPath(); ctx.arc(tx, GY - 6, 10 + rP * 130, Math.PI, 0); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,244,190,' + Math.max(0, 0.96 * (1 - rP)) + ')';
+        ctx.lineWidth = Math.max(1, 8 * (1 - rP));
+        ctx.beginPath(); ctx.arc(tx, GY - 6, 22 + rP * 208, Math.PI, 0); ctx.stroke();
         ctx.restore();
       }
     } else {
-      // 冥镰使：背后骸骨巨龙咆哮 + 从龙口向前横扫的紫黑冥火锥焰！
+      // 冥镰使：骸骨巨龙振翅俯冲降临 + 有机流动紫黑龙炎带（彻底告别三角形/圆球！）+ 蝶群飞散
       var drg = A2.img.cas_dragon;
       if (drg) {
+        var enter = Math.min(1, u.t / 0.24);
+        var exit = Math.max(0, 1 - Math.max(0, (p - 0.78) / 0.22));
         ctx.save();
-        ctx.globalAlpha = Math.sin(Math.min(1, p) * Math.PI) * 0.96;
-        ctx.translate(u.x + u.facing * 8, GY - 112 - (1 - p) * 12);
+        ctx.globalAlpha = enter * exit * 0.96;
+        ctx.translate(u.x + u.facing * (4 + (1 - enter) * -32), GY - 116 - (1 - enter) * 28 + Math.sin(E.time * 5) * 4);
         ctx.scale(u.facing, 1);
-        ctx.drawImage(drg, -130, -90, 260, 165);
+        ctx.drawImage(drg, -136, -94, 272, 174);
         ctx.restore();
       }
-      if (u.t >= 0.28) {
-        var bP = Math.min(1, (u.t - 0.28) / 0.65);
-        var fade = Math.max(0, 1 - Math.max(0, (bP - 0.55) / 0.45));
-        var mx = u.x + u.facing * 62;
-        var my = GY - 110;
-        var len = 60 + bP * 290;
-        var ex = mx + u.facing * len;
-        ctx.save();
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.globalAlpha = fade;
-        // 锥形紫黑冥火外焰
-        var gr = ctx.createLinearGradient(mx, my, ex, GY - 10);
-        gr.addColorStop(0, 'rgba(255,220,255,0.95)');
-        gr.addColorStop(0.32, 'rgba(196,94,255,0.82)');
-        gr.addColorStop(0.85, 'rgba(130,36,220,0.48)');
-        gr.addColorStop(1, 'rgba(80,10,140,0)');
-        ctx.fillStyle = gr;
-        ctx.beginPath();
-        ctx.moveTo(mx, my - 10);
-        ctx.lineTo(ex, GY - 98 - bP * 18);
-        ctx.lineTo(ex + u.facing * 18, GY + 4);
-        ctx.lineTo(mx, my + 12);
-        ctx.closePath();
-        ctx.fill();
-        // 内芯炽白紫芒
-        ctx.fillStyle = 'rgba(255,232,255,' + (0.7 * fade) + ')';
-        ctx.beginPath();
-        ctx.moveTo(mx, my - 4);
-        ctx.lineTo(mx + u.facing * len * 0.85, GY - 60);
-        ctx.lineTo(mx + u.facing * len * 0.85, GY - 28);
-        ctx.lineTo(mx, my + 5);
-        ctx.closePath();
-        ctx.fill();
-        // 沿地面奔涌的幽冥火星舌
-        for (var fl = 0; fl < 7; fl++) {
-          var fp = (fl + 0.5) / 7;
-          var fx = mx + u.facing * (len * fp);
-          var fy = GY - 6 - Math.abs(Math.sin(E.time * 18 + fl * 1.4)) * 26;
-          ctx.fillStyle = fl % 2 === 0 ? '#ffd0ff' : '#c06aff';
-          ctx.beginPath(); ctx.arc(fx, fy, 7 + (1 - fp) * 5, 0, Math.PI * 2); ctx.fill();
+      if (u.t >= 0.26) {
+        var bP = Math.min(1, (u.t - 0.26) / 0.68);
+        var fade = Math.max(0, 1 - Math.max(0, (bP - 0.6) / 0.4));
+        var mx = u.x + u.facing * 58;
+        var my = GY - 108;
+        var flame = A2.img.fx_nether_flame;
+        if (flame) {
+          ctx.save();
+          ctx.globalCompositeOperation = 'lighter';
+          ctx.globalAlpha = fade * 0.98;
+          ctx.translate(mx, my);
+          ctx.scale(u.facing, 1);
+          ctx.rotate(0.24);
+          var len = 110 + bP * 290;
+          ctx.drawImage(flame, 0, -56, len, 112);
+          ctx.globalAlpha = fade * 0.75;
+          ctx.drawImage(flame, Math.sin(E.time * 18) * 6, -34, len * 0.88, 68);
+          ctx.restore();
         }
-        ctx.restore();
+        // 环绕飞舞的幽紫蝴蝶
+        var bf = A2.img.fx_butterfly;
+        if (bf) {
+          var bFrame = Math.floor(E.time * 12) % 2;
+          for (var bi = 0; bi < pCount(8); bi++) {
+            var bx = u.x + u.facing * (35 + bi * 38 * bP) + Math.sin(E.time * 6 + bi) * 14;
+            var by = GY - 24 - bi * 12 + Math.cos(E.time * 5 + bi * 1.4) * 16;
+            ctx.save(); ctx.globalAlpha = fade;
+            ctx.drawImage(bf, bFrame * 32, 0, 32, 32, bx - 10, by - 10, 20, 20);
+            ctx.restore();
+          }
+        }
       }
     }
     ctx.restore();
   }
 
   function drawFlowerZones(ctx) {
+    var flImg = A2.img.fx_nether_flower;
+    var bfImg = A2.img.fx_butterfly;
     for (var i = 0; i < E.flowerZones.length; i++) {
       var z = E.flowerZones[i];
-      var al = Math.min(1, (z.life - z.t) * 1.4) * 0.72;
+      var al = Math.min(1, (z.life - z.t) * 1.4) * 0.92;
+      var grow = Math.min(1, z.t / 0.45);
       ctx.save(); ctx.globalAlpha = al;
-      ctx.fillStyle = '#3d1658'; ctx.fillRect(z.x - z.w * 0.5, GY - 5, z.w, 10);
-      for (var k = 0; k < 10; k++) {
-        var fx = z.x - z.w * 0.46 + (k / 9) * z.w * 0.92;
-        var fy = GY - 6 - Math.abs(Math.sin(E.time * 3.5 + k)) * 14;
-        ctx.fillStyle = k % 2 === 0 ? '#d88aff' : '#ffa2d8';
-        ctx.fillRect(fx - 3, fy - 3, 6, 6);
-        ctx.fillStyle = '#fff5ff'; ctx.fillRect(fx - 1, fy - 1, 2, 2);
+      var gGr = ctx.createRadialGradient(z.x, GY, 8, z.x, GY, z.w * 0.55);
+      gGr.addColorStop(0, 'rgba(148,54,218,0.42)'); gGr.addColorStop(1, 'rgba(42,10,64,0)');
+      ctx.fillStyle = gGr; ctx.fillRect(z.x - z.w * 0.55, GY - 28, z.w * 1.1, 36);
+      var cnt = pCount(7);
+      for (var k = 0; k < cnt; k++) {
+        var fx = z.x - z.w * 0.44 + (k / Math.max(1, cnt - 1)) * z.w * 0.88;
+        var fr = Math.min(3, Math.floor(Math.max(0, grow * 4 - k * 0.12)));
+        if (flImg) ctx.drawImage(flImg, fr * 64, 0, 64, 64, fx - 20, GY - 42, 40, 44);
+        if (bfImg && k % 2 === 0) {
+          var bf = Math.floor(E.time * 10 + k) % 2;
+          ctx.drawImage(bfImg, bf * 32, 0, 32, 32, fx - 8 + Math.sin(E.time * 4 + k) * 9, GY - 48 - Math.abs(Math.sin(E.time * 3 + k)) * 22, 16, 16);
+        }
       }
       ctx.restore();
     }
@@ -1766,13 +2202,13 @@
       ctx.save(); ctx.translate(s.x, s.y); ctx.scale(s.facing, 1);
       ctx.globalAlpha = al; ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
       if (s.kind === 'horiz') {
-        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 14; ctx.beginPath(); ctx.arc(4, 6, 62 + p * 8, -0.58, 0.56); ctx.stroke();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = (1 - p) * 6; ctx.beginPath(); ctx.arc(4, 6, 62 + p * 8, -0.45, 0.45); ctx.stroke();
+        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 16; ctx.beginPath(); ctx.arc(4, 6, 62 + p * 10, -0.62, 0.58); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = (1 - p) * 6; ctx.beginPath(); ctx.arc(4, 6, 62 + p * 10, -0.45, 0.45); ctx.stroke();
       } else if (s.kind === 'up' || s.kind === 'heavy_up') {
-        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * (s.kind === 'heavy_up' ? 20 : 15); ctx.beginPath(); ctx.arc(6, 3, (s.kind === 'heavy_up' ? 72 : 60) + p * 10, 0.8, -1.25, true); ctx.stroke();
-        ctx.strokeStyle = '#fff'; ctx.lineWidth = (1 - p) * 6; ctx.beginPath(); ctx.arc(6, 3, (s.kind === 'heavy_up' ? 72 : 60) + p * 10, 0.65, -1.0, true); ctx.stroke();
+        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * (s.kind === 'heavy_up' ? 22 : 16); ctx.beginPath(); ctx.arc(6, 3, (s.kind === 'heavy_up' ? 74 : 60) + p * 12, 0.82, -1.28, true); ctx.stroke();
+        ctx.strokeStyle = '#fff'; ctx.lineWidth = (1 - p) * 6; ctx.beginPath(); ctx.arc(6, 3, (s.kind === 'heavy_up' ? 74 : 60) + p * 12, 0.65, -1.0, true); ctx.stroke();
       } else if (s.kind === 'slam') {
-        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 18; ctx.beginPath(); ctx.arc(2, 18, 66 + p * 14, -1.5, 0.35); ctx.stroke();
+        ctx.strokeStyle = s.col; ctx.lineWidth = (1 - p) * 20; ctx.beginPath(); ctx.arc(2, 18, 68 + p * 16, -1.55, 0.35); ctx.stroke();
       }
       ctx.restore();
     }
@@ -1783,11 +2219,23 @@
       var w = E.wavesFx[i], p = w.t / w.life;
       ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = Math.max(0, 1 - p);
       var gx0 = w.dir > 0 ? w.x - 16 : w.x - w.w + 16;
-      ctx.fillStyle = w.col;
-      for (var k = 0; k < 5; k++) {
-        var sx = gx0 + (k / 5) * w.w + (w.dir > 0 ? p * 18 : -p * 18);
-        var sh = (1 - p) * (36 - Math.abs(k - 2) * 6);
-        ctx.fillRect(sx, w.y - sh, 14, sh + 4);
+      if (w.cracks) {
+        ctx.strokeStyle = w.isCas ? '#d07aff' : '#ffd966';
+        ctx.lineWidth = Math.max(1, 3.5 * (1 - p));
+        for (var ci = 0; ci < 5; ci++) {
+          var cx0 = gx0 + (ci / 4) * w.w;
+          ctx.beginPath(); ctx.moveTo(cx0, w.y); ctx.lineTo(cx0 + (ci - 2) * 14 * p, w.y + (ci % 2 === 0 ? 5 : -4)); ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(255,244,200,' + Math.max(0, 0.9 * (1 - p)) + ')';
+        ctx.lineWidth = Math.max(1, 5 * (1 - p));
+        ctx.beginPath(); ctx.ellipse(gx0 + w.w * 0.5, w.y - 2, 16 + w.w * 0.52 * p, 12 * (1 - p * 0.4), 0, Math.PI, 0); ctx.stroke();
+      } else {
+        ctx.fillStyle = w.col;
+        for (var k = 0; k < 5; k++) {
+          var sx = gx0 + (k / 5) * w.w + (w.dir > 0 ? p * 18 : -p * 18);
+          var sh = (1 - p) * (36 - Math.abs(k - 2) * 6);
+          ctx.fillRect(sx, w.y - sh, 14, sh + 4);
+        }
       }
       ctx.restore();
     }
@@ -1800,18 +2248,27 @@
       if (p.from === 'player') {
         ctx.translate(p.x, p.y); ctx.scale(p.vx >= 0 ? 1 : -1, 1);
         if (p.kind === 'dragon') {
-          ctx.fillStyle = '#a83eff'; ctx.beginPath(); ctx.ellipse(0, 0, 32, 18, 0, 0, Math.PI * 2); ctx.fill();
-          ctx.fillStyle = '#ffd6ff'; ctx.beginPath(); ctx.ellipse(6, 0, 16, 8, 0, 0, Math.PI * 2); ctx.fill();
+          var fl = A2.img.fx_nether_flame;
+          if (fl) {
+            ctx.drawImage(fl, -64, -36, 124, 72);
+            ctx.globalAlpha = 0.72;
+            ctx.drawImage(fl, -50, -24 + Math.sin(E.time * 22) * 3, 96, 48);
+          } else {
+            ctx.fillStyle = '#a83eff'; ctx.beginPath(); ctx.ellipse(0, 0, 32, 18, 0, 0, Math.PI * 2); ctx.fill();
+          }
         } else {
-          ctx.strokeStyle = '#ffd95e'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(-10, 0, 26, -0.95, 0.95); ctx.stroke();
-          ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(-8, 0, 26, -0.8, 0.8); ctx.stroke();
+          var dw = A2.img.fx_dawn_wave;
+          if (dw) ctx.drawImage(dw, -46, -42, 92, 84);
+          else {
+            ctx.strokeStyle = '#ffd95e'; ctx.lineWidth = 10; ctx.beginPath(); ctx.arc(-10, 0, 26, -0.95, 0.95); ctx.stroke();
+          }
         }
       } else if (p.from === 'mob_wave') {
         ctx.translate(p.x, p.y + 8); ctx.scale(p.vx >= 0 ? 1 : -1, 1);
         ctx.fillStyle = '#7e28cc'; ctx.beginPath(); ctx.moveTo(-20, 0); ctx.quadraticCurveTo(4, -28, 22, 0); ctx.quadraticCurveTo(2, -10, -20, 0); ctx.fill();
         ctx.fillStyle = '#e496ff'; ctx.beginPath(); ctx.moveTo(-14, -2); ctx.quadraticCurveTo(4, -21, 17, -2); ctx.quadraticCurveTo(2, -9, -14, -2); ctx.fill();
       } else {
-        ctx.fillStyle = '#c86aff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = p.col || '#c86aff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#fff0ff'; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 0.5, 0, Math.PI * 2); ctx.fill();
       }
       ctx.restore();
@@ -1835,9 +2292,16 @@
   }
 
   function drawParts(ctx) {
+    var bf = A2.img.fx_butterfly;
     for (var i = 0; i < E.parts.length; i++) {
-      var pt = E.parts[i]; ctx.globalAlpha = Math.max(0, 1 - pt.t / pt.life);
-      ctx.fillStyle = pt.col; ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.sz, pt.sz);
+      var pt = E.parts[i], al = Math.max(0, 1 - pt.t / pt.life);
+      ctx.globalAlpha = al;
+      if (pt.kind === 'bfly' && bf) {
+        var fr = Math.floor(E.time * 12 + (pt.ph || 0)) % 2;
+        ctx.drawImage(bf, fr * 32, 0, 32, 32, Math.round(pt.x - pt.sz * 0.5), Math.round(pt.y - pt.sz * 0.5), pt.sz, pt.sz);
+      } else {
+        ctx.fillStyle = pt.col; ctx.fillRect(Math.round(pt.x), Math.round(pt.y), pt.sz, pt.sz);
+      }
     }
     ctx.globalAlpha = 1;
   }

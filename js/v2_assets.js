@@ -11,22 +11,51 @@
   });
 
   var SHEET_META = {
-    hero_move:  { url: 'assets/v2/hero_move.png',  cw: 136, ch: 118, count: 6, footPad: 6 },
-    hero_atk:   { url: 'assets/v2/hero_atk.png',   cw: 164, ch: 128, count: 6, footPad: 6 },
-    hero_hit:   { url: 'assets/v2/hero_hit.png',   cw: 136, ch: 118, count: 4, footPad: 6 },
-    cas_move:   { url: 'assets/v2/cas_move.png',   cw: 136, ch: 118, count: 6, footPad: 6 },
-    cas_atk:    { url: 'assets/v2/cas_atk.png',    cw: 164, ch: 128, count: 6, footPad: 6 },
-    cas_hit:    { url: 'assets/v2/cas_hit.png',    cw: 136, ch: 118, count: 4, footPad: 6 },
-    mob_rush:   { url: 'assets/v2/mob_rush.png',   cw: 120, ch: 96,  count: 4, footPad: 5 },
-    mob_caster: { url: 'assets/v2/mob_caster.png', cw: 128, ch: 104, count: 4, footPad: 8 },
-    mob_elite:  { url: 'assets/v2/mob_elite.png',  cw: 168, ch: 136, count: 4, footPad: 6 }
+    hero_move:       { url: 'assets/v2/hero_move.png',            cw: 136, ch: 118, count: 6, footPad: 6 },
+    hero_atk:        { url: 'assets/v2/hero_atk.png',             cw: 164, ch: 128, count: 6, footPad: 6 },
+    hero_hit:        { url: 'assets/v2/hero_hit.png',             cw: 136, ch: 118, count: 4, footPad: 6 },
+    cas_move:        { url: 'assets/v2/cas_move.png',             cw: 136, ch: 118, count: 6, footPad: 6 },
+    cas_atk:         { url: 'assets/v2/cas_atk.png',              cw: 164, ch: 128, count: 6, footPad: 6 },
+    cas_hit:         { url: 'assets/v2/cas_hit.png',              cw: 136, ch: 118, count: 4, footPad: 6 },
+    mob_rush:        { url: 'assets/v2/mob_rush.png',             cw: 120, ch: 96,  count: 4, footPad: 5 },
+    mob_caster:      { url: 'assets/v2/mob_caster.png',           cw: 128, ch: 104, count: 4, footPad: 8 },
+    mob_elite:       { url: 'assets/v2/mob_elite.png',            cw: 168, ch: 136, count: 4, footPad: 6 },
+    mob_assassin:    { url: 'assets/v2/mobs/mob_assassin.png',    cw: 120, ch: 96,  count: 4, footPad: 5 },
+    mob_shield:      { url: 'assets/v2/mobs/mob_shield.png',      cw: 120, ch: 96,  count: 4, footPad: 5 },
+    mob_charger:     { url: 'assets/v2/mobs/mob_charger.png',     cw: 120, ch: 96,  count: 4, footPad: 5 },
+    mob_summoner:    { url: 'assets/v2/mobs/mob_summoner.png',    cw: 128, ch: 104, count: 4, footPad: 8 },
+    mob_hexer:       { url: 'assets/v2/mobs/mob_hexer.png',       cw: 128, ch: 104, count: 4, footPad: 8 },
+    mob_boss_warden: { url: 'assets/v2/mobs/mob_boss_warden.png', cw: 168, ch: 136, count: 4, footPad: 6 },
+    mob_boss_archon: { url: 'assets/v2/mobs/mob_boss_archon.png', cw: 168, ch: 136, count: 4, footPad: 6 },
+    mob_boss_tyrant: { url: 'assets/v2/mobs/mob_boss_tyrant.png', cw: 168, ch: 136, count: 4, footPad: 6 }
   };
 
   var TEX_LIST = [
     { key: 'bg_forest_far',    url: 'assets/v2/bg_forest_far.jpg' },
     { key: 'bg_frontline_far', url: 'assets/v2/bg_frontline_far.jpg' },
     { key: 'bg_abyss_far',     url: 'assets/v2/bg_abyss_far.jpg' },
+    { key: 'bg_abyss_temple',  url: 'assets/v2/bg_abyss_temple.jpg' },
+    { key: 'bg_abyss_crystal', url: 'assets/v2/bg_abyss_crystal.jpg' },
+    { key: 'bg_gather_far',    url: 'assets/v2/bg_gather_far.jpg' },
     { key: 'bg_okhema',        url: 'assets/v2/bg_okhema_street.jpg' },
+    // V2.4 战斗特效素材
+    { key: 'fx_dawn_wave',     url: 'assets/v2/vfx/fx_dawn_wave.png' },
+    { key: 'fx_dawn_sword',    url: 'assets/v2/vfx/fx_dawn_sword.png' },
+    { key: 'fx_nether_flower', url: 'assets/v2/vfx/fx_nether_flower.png' },
+    { key: 'fx_nether_flame',  url: 'assets/v2/vfx/fx_nether_flame.png' },
+    { key: 'fx_butterfly',     url: 'assets/v2/vfx/fx_butterfly.png' },
+    // V2.4 采药节点与奥赫玛扩建道具
+    { key: 'node_hemostatic',  url: 'assets/v2/props/node_hemostatic.png' },
+    { key: 'node_wheat',       url: 'assets/v2/props/node_wheat.png' },
+    { key: 'node_nightdew',    url: 'assets/v2/props/node_nightdew.png' },
+    { key: 'node_starmoss',    url: 'assets/v2/props/node_starmoss.png' },
+    { key: 'node_mithril_root', url: 'assets/v2/props/node_mithril_root.png' },
+    { key: 'town_fountain',    url: 'assets/v2/props/town_fountain.png' },
+    { key: 'town_monument',    url: 'assets/v2/props/town_monument.png' },
+    { key: 'town_gate_gather', url: 'assets/v2/props/town_gate_gather.png' },
+    { key: 'town_banner',      url: 'assets/v2/props/town_banner.png' },
+    { key: 'por_anna',         url: 'assets/v2/por_anna.png' },
+    { key: 'por_monument',     url: 'assets/v2/por_monument.png' },
     { key: 'forest_ground',    url: 'assets/v2/forest_ground.png' },
     { key: 'plat_stone',       url: 'assets/v2/plat_stone.png' },
     { key: 'plat_log',         url: 'assets/v2/plat_log.png' },
@@ -74,7 +103,7 @@
     { key: 'ui_avatar_cas',    url: 'assets/v2/ui_avatar_castorice.png' }
   ];
 
-  var VER = '?v=2.3.0';
+  var VER = '?v=2.4.0';
 
   function loadImg(url) {
     return new Promise(function (resolve, reject) {

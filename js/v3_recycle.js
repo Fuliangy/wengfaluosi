@@ -10,7 +10,7 @@
   var RC = (VG.recycleUI = {});
 
   var PROTECTED_WEAPONS = { starter: true, starter_cas: true };
-  var PROTECTED_ARMORS = { arm_cloth: true };
+  var PROTECTED_ARMORS = { arm_head_init: true, arm_cloth: true, arm_legs_init: true, arm_boots_init: true };
 
   function ensureLocks(s) {
     if (!s.lockedItems) s.lockedItems = {};
@@ -39,13 +39,19 @@
   function armorPrice(a) {
     if (!a) return 0;
     var r = a.rarity || 3;
-    return r >= 4.5 ? 480 : (r >= 4 ? 220 : 80);
+    var base = r >= 5 ? 900 : (r >= 4.5 ? 480 : (r >= 4 ? 220 : 80));
+    return base + (a.plus || 0) * 18;
   }
 
-  // 材料单价严格低于杂货摊（黑潮晶屑杂货摊约 44 金币/枚，这里 20 金币/枚）
+  // 材料单价严格低于拍卖行寄售买入价（零套利空间！）
   var MAT_PRICES = [
-    { key: 'blacktide_shard', name: '黑潮晶屑', price: 20, unit: '枚' },
-    { key: 'dawn_mithril', name: '黎明秘银', price: 350, unit: '块' }
+    { key: 'blacktide_shard', name: '黑潮晶屑', price: 60, unit: '枚' },
+    { key: 'abyss_core', name: '深渊蚀核', price: 320, unit: '枚' },
+    { key: 'dawn_mithril', name: '黎明秘银', price: 620, unit: '块' },
+    { key: 'herb_hemostatic', name: '止血草', price: 24, unit: '株' },
+    { key: 'herb_wheat', name: '黄金蜜麦', price: 32, unit: '束' },
+    { key: 'herb_nightdew', name: '夜露花', price: 48, unit: '朵' },
+    { key: 'herb_starmoss', name: '星辉苔', price: 65, unit: '簇' }
   ];
 
   RC.render = function (host) {
@@ -65,7 +71,7 @@
     }
     for (var ak0 in (s.armors || {})) {
       var a0 = s.armors[ak0];
-      if (ak0 === s.equippedArmorId || PROTECTED_ARMORS[ak0] || s.lockedItems['a:' + ak0]) continue;
+      if ((VG.v11.isArmorEquipped && VG.v11.isArmorEquipped(ak0)) || ak0 === s.equippedArmorId || PROTECTED_ARMORS[ak0] || s.lockedItems['a:' + ak0]) continue;
       if ((a0.rarity || 3) <= 4) { bulkA.push(ak0); bulkTotal += armorPrice(a0); }
     }
 
@@ -166,13 +172,14 @@
     gridA.className = 'bag-grid';
     Object.keys(s.armors || {}).forEach(function (k) {
       var a = s.armors[k];
-      var isEq = s.equippedArmorId === k;
+      var isEq = (VG.v11.isArmorEquipped && VG.v11.isArmorEquipped(k)) || s.equippedArmorId === k;
       var isProt = !!PROTECTED_ARMORS[k];
       var locked = !!s.lockedItems['a:' + k];
       var price = armorPrice(a);
+      var slotTag = (VG.balance && VG.balance.SLOT_NAMES[a.slot]) || '防具';
       var card = document.createElement('div');
       card.className = 'bag-item rc-item' + (a.rarity >= 4.5 ? ' r5' : (a.rarity >= 4 ? ' r4' : ''));
-      card.innerHTML = '<div><b>' + a.name + '</b><span>防+' + (a.def || 0) + ' · 回收价 <b>' + price + '</b> 币' + (isEq ? ' · 穿戴中' : isProt ? ' · 初始保留' : locked ? ' · 已锁定' : '') + '</span></div>';
+      card.innerHTML = '<div><b>' + a.name + (a.plus ? ' +' + a.plus : '') + '</b><span>' + slotTag + ' · 防+' + (a.def || 0) + ' · 回收价 <b>' + price + '</b> 币' + (isEq ? ' · 穿戴中' : isProt ? ' · 初始保留' : locked ? ' · 已锁定' : '') + '</span></div>';
       var acts = document.createElement('div');
       acts.className = 'rc-acts';
       if (!isEq && !isProt) {
@@ -192,7 +199,7 @@
         sell.disabled = locked;
         sell.textContent = '回收 +' + price;
         sell.onclick = function () {
-          if (s.equippedArmorId === k || PROTECTED_ARMORS[k] || s.lockedItems['a:' + k]) return;
+          if ((VG.v11.isArmorEquipped && VG.v11.isArmorEquipped(k)) || s.equippedArmorId === k || PROTECTED_ARMORS[k] || s.lockedItems['a:' + k]) return;
           if ((a.rarity || 3) >= 4.5 && !window.confirm('【高稀有度二次确认】\n确定永久回收「' + a.name + '」以换取 ' + price + ' 金币吗？')) return;
           delete s.armors[k];
           s.coins = (s.coins || 0) + price;

@@ -10,7 +10,7 @@
   var E = VG.v2;
   var A2 = VG.v2assets;
   var D = VG.v2data;
-  var VER = '?v=2.3.0';
+  var VER = '?v=2.4.0';
 
   var canvas, ctx;
   var rafId = 0, lastT = 0;
@@ -325,6 +325,8 @@
       por_altar: 'assets/v2/por_altar.png',
       por_mimi: 'assets/v2/por_mimi.png',
       por_recycle: 'assets/v2/por_recycle.png',
+      por_anna: 'assets/v2/por_anna.png',
+      por_monument: 'assets/v2/por_monument.png',
       por_phainon: 'assets/v2/ui_avatar_phainon.png',
       por_cyrene: 'assets/sprites/cyrene_portrait_happy.png'
     };
@@ -339,12 +341,24 @@
 
     var gachaOn = !!(VG.gachaScene && VG.gachaScene.open);
     var storyOn = !!(VG.story && VG.story.active);
-    var inPlay = (E.mode === 'town' || E.mode === 'dungeon') && !gachaOn && !storyOn;
-    var showHudShell = (E.mode === 'town' || E.mode === 'dungeon' || E.mode === 'clear' || E.mode === 'dead') && !gachaOn && !storyOn;
+    var inPlay = (E.mode === 'town' || E.mode === 'dungeon' || E.mode === 'gather') && !gachaOn && !storyOn;
+    var showHudShell = (E.mode === 'town' || E.mode === 'dungeon' || E.mode === 'gather' || E.mode === 'clear' || E.mode === 'dead' || E.mode === 'abyss_rest') && !gachaOn && !storyOn;
     $('v2Hud').classList.toggle('on', showHudShell);
     $('v2Controls').style.display = inPlay ? '' : 'none';
     $('v2Title').classList.toggle('on', E.mode === 'title' && !storyOn && !isModalOpen());
     if (E.mode === 'title') syncTitleButtons();
+
+    // 奥赫玛扩建区段快捷条（仅在主城自由漫步时呈现）
+    var zbar = $('v2TownBar');
+    if (zbar) {
+      var showZ = (E.mode === 'town' && !isModalOpen() && !storyOn && !gachaOn && !E.activeDialog);
+      zbar.classList.toggle('on', showZ);
+      if (showZ) {
+        zbar.querySelectorAll('[data-tzone]').forEach(function (b) {
+          b.classList.toggle('on', b.getAttribute('data-tzone') === E.townZoneId);
+        });
+      }
+    }
 
     // 常驻兜底通关出口条：只要处于 clear 且弹窗意外不在，立刻自动浮现！
     var cb = $('v2ClearBar');
@@ -386,11 +400,20 @@
     $('qHpCnt').textContent = potLeft;
     $('btnPotion').classList.toggle('empty', potLeft <= 0);
 
-    // 区域铭牌
+    // 区域铭牌（无尽深渊显示个人最高纪录！）
     if (E.mode === 'town') {
-      $('hudZone').textContent = E.nearNpc ? (E.nearNpc.name + ' · 可对话') : D.town.name;
+      var tz = E.getTownZone ? E.getTownZone() : D.town;
+      $('hudZone').textContent = E.nearNpc ? (E.nearNpc.name + ' · 可交互') : tz.name;
+    } else if (E.mode === 'gather') {
+      $('hudZone').textContent = (VG.gather && VG.gather.nearNode) ? ('溪畔采药区 · 可采 ' + VG.gather.nearNode.name) : '哀丽秘榭 · 溪畔采药区';
     } else if (E.mode === 'clear') {
       $('hudZone').textContent = (E.dungeon ? E.dungeon.name : '副本') + ' · 已通关';
+    } else if (E.mode === 'abyss_rest') {
+      $('hudZone').textContent = '极境深渊 · 第 ' + (VG.abyss ? VG.abyss.floor : 5) + ' 层休整营地';
+    } else if (E.mode === 'dungeon' && E.dungeonId === 'endless_abyss' && VG.abyss) {
+      var rec = VG.abyss.getRecord ? VG.abyss.getRecord(E.classId) : null;
+      var best = rec ? rec.bestFloor : 0;
+      $('hudZone').textContent = '极境深渊 · 第' + VG.abyss.floor + '层 ｜ 纪录:' + best + '层';
     } else if (E.mode === 'dungeon' && E.room) {
       $('hudZone').textContent = E.room.title;
     }
@@ -537,14 +560,29 @@
   /* ---------------- 副本选择 / 双槽位严格校验行囊 / 物资回收处 ---------------- */
   function renderDungeonSelect() {
     var ids = ['dungeon_forest', 'frontline', 'dungeon_abyss'];
+    var B = VG.balance;
     var cards = ids.map(function (id) {
       var d = D.dungeons[id];
+      var df = B && B.DUNGEON_DIFFICULTY[id];
+      var recTag = df ? (' · ' + df.label) : '';
       return '<div class="dng-card">' +
-        '<div><b>' + d.name + '</b><div class="dng-tag">' + d.tag + ' · 通关奖 6000 金币 · 限 3 次药水</div></div>' +
+        '<div><b>' + d.name + '</b><div class="dng-tag">' + d.tag + recTag + ' · 通关奖 6000 金币 · 限 3 次药水</div></div>' +
         '<button type="button" class="myth-btn primary small" data-dng="' + id + '">出征</button>' +
       '</div>';
     }).join('');
-    openCustomModal('选择出征副本（整本共享 3 次药水）', '<div class="dng-list">' + cards + '</div>', function () {
+    var tickets = (VG.v11 && VG.v11.s && VG.v11.s.items.abyss_ticket) || 0;
+    var rec = (VG.abyss && VG.abyss.getRecord) ? VG.abyss.getRecord(E.classId) : null;
+    var abyssCard = '<div class="dng-card abyss">' +
+      '<div><b>🌀 无尽极境深渊（个人纪录：' + (rec ? ('第 ' + rec.bestFloor + ' 层') : '暂无') + '）</b>' +
+      '<div class="dng-tag">消耗 1 张深渊挑战券（当前 ' + tickets + ' 张） · 每 5 层 Boss + 休整营地 · 整次限 3 次药水</div></div>' +
+      '<button type="button" class="myth-btn primary small" id="dngStartAbyss"' + (tickets < 1 ? ' disabled' : '') + '>开启深渊</button>' +
+    '</div>';
+    var gatherCard = '<div class="dng-card safe">' +
+      '<div><b>🌿 哀丽秘榭 · 溪畔采药区（平安安全区）</b>' +
+      '<div class="dng-tag">零敌对怪物 · 采止血草 / 夜露花 / 蜜麦 / 星辉苔 / 树根石缝黎明秘银</div></div>' +
+      '<button type="button" class="myth-btn ghost small" id="dngGoGather">前往采药</button>' +
+    '</div>';
+    openCustomModal('选择出征副本（整本共享 3 次药水）', '<div class="dng-list">' + cards + abyssCard + gatherCard + '</div>', function () {
       var btns = $('v2ModalBody').querySelectorAll('[data-dng]');
       for (var i = 0; i < btns.length; i++) {
         btns[i].onclick = function () {
@@ -553,136 +591,218 @@
           E.startDungeon(id, 0);
         };
       }
+      if ($('dngStartAbyss')) $('dngStartAbyss').onclick = function () { closeModal(true); E.startAbyssRun(); };
+      if ($('dngGoGather')) $('dngGoGather').onclick = function () { closeModal(true); E.enterGather(); };
     });
   }
 
-  function renderUpgradedBag() {
+  function renderAbyssRecordsModal() {
+    var s = VG.v11.s;
+    var recs = s.abyssRecords || {};
+    var rows = ['phainon', 'castorice'].map(function (cid) {
+      var nm = (D.classes[cid] && D.classes[cid].name) || cid;
+      var r = recs[cid];
+      if (!r) return '<div class="dng-card"><div><b>' + nm + '</b><div class="dng-tag">尚未踏入极境深渊</div></div><span class="au-lim">—</span></div>';
+      return '<div class="dng-card abyss"><div><b>' + nm + ' · ' + (r.playerName || '旅人') + '</b>' +
+        '<div class="dng-tag">武器：' + r.weaponName + ' +' + (r.weaponPlus || 0) + ' · 用时 ' + r.duration + 's · ' + (r.date || '') + '</div></div>' +
+        '<b class="rec-floor">第 ' + r.bestFloor + ' 层</b></div>';
+    }).join('');
+    openCustomModal('深渊挑战纪念碑 · 个人最高纪录', '<div class="dng-list">' + rows + '</div>' +
+      '<div class="dlg-actions" style="justify-content:center;margin-top:10px;">' +
+        '<button type="button" class="myth-btn primary" id="recGoAbyss">前往无尽深渊（券 ' + ((s.items.abyss_ticket) || 0) + '）</button>' +
+      '</div>', function () {
+        if ($('recGoAbyss')) $('recGoAbyss').onclick = function () { closeModal(true); E.startAbyssRun(); };
+      });
+  }
+
+  function showAbyssRestModal() {
+    var fl = VG.abyss.floor;
+    var bag = VG.abyss.bag;
+    var rec = VG.abyss.getRecord ? VG.abyss.getRecord(E.classId) : null;
+    openCustomModal('极境休整营地 · 已征服第 ' + fl + ' 层！', '' +
+      '<div class="v2-stats">' +
+        '<div class="v2-stat">已恢复生命 <b>+40%</b></div>' +
+        '<div class="v2-stat">剩余药水 <b>' + E.run.potionsLeft + '/3</b></div>' +
+        '<div class="v2-stat">个人最高 <b>第 ' + (rec ? rec.bestFloor : fl) + ' 层</b></div>' +
+        '<div class="v2-stat">累计金币 <b>+' + bag.gold + '</b></div>' +
+        '<div class="v2-stat">黑潮晶屑 <b>+' + bag.shards + '</b></div>' +
+        '<div class="v2-stat">深渊蚀核/秘银 <b>+' + bag.cores + '/' + bag.mithril + '</b></div>' +
+      '</div>' +
+      '<div class="bag-ult-tip">休整不刷新药水次数与免费奥义试用。累计掉落装备：' + (bag.gears.length ? bag.gears.map(function (g) { return g.name; }).join('、') : '无') + '</div>' +
+      '<div class="dlg-actions" style="justify-content:center;flex-wrap:wrap;margin-top:12px;">' +
+        '<button type="button" class="myth-btn primary" id="abNext">继续挑战第 ' + (fl + 1) + ' 层</button>' +
+        '<button type="button" class="myth-btn" id="abBag">打开背包整理</button>' +
+        '<button type="button" class="myth-btn ghost" id="abCashOut">见好就收 · 结算退出</button>' +
+      '</div>', function () {
+        $('abNext').onclick = function () { closeModal(true); E.enterAbyssFloor(fl + 1); };
+        $('abBag').onclick = function () { renderUpgradedBag(function () { showAbyssRestModal(); }); };
+        $('abCashOut').onclick = function () {
+          var out = VG.abyss.settle();
+          closeModal(true);
+          if (out) toast('深渊结算完成：+' + out.gold + ' 金币 · +' + out.shards + ' 晶屑 · +' + out.cores + ' 蚀核', 2800, 'jade');
+          E.enterTown('expedition', 790);
+        };
+      }, { locked: true, guardMs: 420 });
+  }
+
+  function renderUpgradedBag(onBack) {
     var s = VG.v11.s;
     VG.v11.sanitizeEquippedWeapon(E.classId);
+    if (VG.v11.migrateArmors) VG.v11.migrateArmors(s);
     var cls = D.classes[E.classId] || D.classes.phainon;
-    var wpObj = VG.v11.getEquipped();
-    var armObj = (s.armors && s.armors[s.equippedArmorId]) || (s.armors && s.armors.arm_cloth) || { def: 4, maxHp: 20, crit: 0 };
-    var refMul = 1 + ((wpObj.refine || 1) - 1) * 0.045;
-    var atkVal = Math.round((20 + (wpObj.atk || 12) + (wpObj.plus || 0) * 3.2) * refMul);
-    var hpVal = Math.round(150 + (armObj.maxHp || 20) + (wpObj.plus || 0) * 3);
-    var critPct = Math.round(Math.min(0.65, 0.16 + (armObj.crit || 0)) * 100);
+    var B = VG.balance;
+    var st = B.computePlayerStats(s, E.classId);
 
     var wHtml = Object.keys(s.weapons).map(function (k) {
       var w = VG.v11.normalizeWeapon(s.weapons[k]);
       var eq = s.equippedId === k;
       var chk = VG.v11.canEquipWeapon(w, E.classId);
       var star = w.rarity >= 5 ? '★5专武' : (w.rarity >= 4.5 ? '★粉装' : (w.rarity >= 4 ? '★4' : '★3'));
+      var wAtk = Math.round(B.getWeaponBaseAtk(w, w.classId) * B.getWeaponMul(w.plus || 0));
       var mismatch = !chk.ok
         ? '<em class="bag-mismatch">【当前职业无法装备】<br>【适用职业：' + chk.reqClassName + '】</em>'
         : '';
       return '<div class="bag-item r' + Math.floor(w.rarity) + (eq ? ' eq' : '') + (!chk.ok ? ' locked-cls' : '') + '">' +
         '<div><b>' + w.name + (w.plus ? ' +' + w.plus : '') + '</b>' +
-        '<span>' + star + ' · ' + chk.weaponTypeName + ' · 攻' + (w.atk || 12) + ' · 精' + (w.refine || 1) + '</span>' +
+        '<span>' + star + ' · ' + chk.weaponTypeName + ' · 攻' + B.formatNum(wAtk) + ' · 精' + (w.refine || 1) + '</span>' +
         mismatch + '</div>' +
         '<button type="button" class="myth-btn small ' + (eq || !chk.ok ? 'ghost' : 'primary') + '" data-eqw="' + k + '"' + (eq || !chk.ok ? ' disabled' : '') + '>' + (eq ? '已装备' : (chk.ok ? '装备' : '无法装备')) + '</button>' +
       '</div>';
     }).join('');
 
     var aMap = s.armors || {};
-    var aHtml = Object.keys(aMap).map(function (k) {
+    var aKeys = Object.keys(aMap).sort(function (a, b) {
+      var sa = B.ARMOR_SLOTS.indexOf(aMap[a].slot || 'body');
+      var sb = B.ARMOR_SLOTS.indexOf(aMap[b].slot || 'body');
+      return sa - sb || (aMap[b].rarity || 0) - (aMap[a].rarity || 0);
+    });
+    var aHtml = aKeys.map(function (k) {
       var a = aMap[k];
-      var eq = s.equippedArmorId === k;
-      return '<div class="bag-item' + (a.rarity >= 4.5 ? ' r5' : (a.rarity >= 4 ? ' r4' : '')) + (eq ? ' eq' : '') + '">' +
-        '<div><b>' + a.name + '</b><span>防+' + (a.def || 0) + ' · 生命+' + (a.maxHp || 0) + (a.crit ? (' · 暴+' + Math.round(a.crit * 100) + '%') : '') + '</span></div>' +
+      var eq = VG.v11.isArmorEquipped ? VG.v11.isArmorEquipped(k) : (s.equippedArmorId === k);
+      var ps = B.getArmorPieceStats(a);
+      var sName = B.SLOT_NAMES[a.slot] || '防具';
+      return '<div class="bag-item' + (a.rarity >= 5 ? ' r5' : a.rarity >= 4.5 ? ' r5' : (a.rarity >= 4 ? ' r4' : '')) + (eq ? ' eq' : '') + '">' +
+        '<div><b>[' + sName + '] ' + a.name + (a.plus ? ' +' + a.plus : '') + '</b><span>生命+' + ps.maxHp + ' · 防+' + ps.def + (ps.crit ? (' · 暴+' + Math.round(ps.crit * 100) + '%') : '') + '</span></div>' +
         '<button type="button" class="myth-btn small ' + (eq ? 'ghost' : 'primary') + '" data-eqa="' + k + '"' + (eq ? ' disabled' : '') + '>' + (eq ? '已穿戴' : '穿戴') + '</button>' +
       '</div>';
     }).join('');
 
+    var mHtml = Object.keys(B.MAT_DEFS).map(function (mk) {
+      var md = B.MAT_DEFS[mk];
+      var hv = (s.mats && s.mats[mk]) || 0;
+      return '<div class="bag-item"><div><b>' + md.icon + ' ' + md.name + ' ×' + hv + '</b><span>' + md.desc + ' · 回收价 ' + md.recyclePrice + '</span></div></div>';
+    }).join('');
+
     var sigOk = E.hasSigEquipped();
     openCustomModal('装备与行囊 · ' + cls.name + '（仅限' + (D.WEAPON_TYPES[cls.weaponKey] || '专属武器') + '）', '' +
+      (onBack ? '<div style="margin-bottom:8px"><button type="button" class="myth-btn primary small" id="bagBackBtn">← 返回休整营地</button></div>' : '') +
       '<div class="v2-status-strip">' +
-        '<span>攻击：<b>' + atkVal + '</b></span>' +
-        '<span>防御：<b>' + (armObj.def || 4) + '</b></span>' +
-        '<span>生命：<b>' + hpVal + '</b></span>' +
-        '<span>暴击：<b>' + critPct + '%</b></span>' +
-        '<span>复活币：<b>' + (s.reviveCoins || 0) + '</b></span>' +
-        '<span>晶屑/秘银：<b>' + (s.mats.blacktide_shard || 0) + '/' + (s.mats.dawn_mithril || 0) + '</b></span>' +
+        '<span>攻击：<b>' + B.formatNum(st.atk) + '</b>(武器' + Math.round(st.wpShare * 100) + '%)</span>' +
+        '<span>生命：<b>' + B.formatNum(st.maxHp) + '</b></span>' +
+        '<span>防御：<b>' + st.def + '</b>(减伤' + Math.round(st.mitigation * 100) + '%)</span>' +
+        '<span>有效生命：<b>' + B.formatNum(st.ehp) + '</b></span>' +
+        '<span>暴击：<b>' + Math.round(st.crit * 100) + '%</b></span>' +
+        '<span>保护券：<b>' + ((s.items.protect_charm) || 0) + '</b></span>' +
       '</div>' +
       '<div class="bag-ult-tip">' + (sigOk ? '✦ 当前已装备本职业专武，已解锁【奥义】怒气冷却循环！' : '※ 未装备本职业专武，每副本仅可免费试用 1 次奥义。前往【神兵祭坛】祈愿获取专武。') + '</div>' +
       '<div class="bag-sec">武器库</div><div class="bag-grid">' + wHtml + '</div>' +
-      '<div class="bag-sec">防具与饰品</div><div class="bag-grid">' + aHtml + '</div>', function () {
+      '<div class="bag-sec">防具（头饰 / 上衣 / 下装 / 鞋子 · 可在铁砧强化）</div><div class="bag-grid">' + aHtml + '</div>' +
+      '<div class="bag-sec">材料与草药</div><div class="bag-grid">' + mHtml + '</div>', function () {
+        if ($('bagBackBtn') && onBack) $('bagBackBtn').onclick = onBack;
         var wb = $('v2ModalBody').querySelectorAll('[data-eqw]');
         for (var i = 0; i < wb.length; i++) {
           wb[i].onclick = function () {
-            var id = this.getAttribute('data-eqw');
-            var res = VG.v11.equipWeapon(id);
+            var res = VG.v11.equipWeapon(this.getAttribute('data-eqw'));
             toast(res.msg, 2000, res.ok ? 'jade' : 'pink');
             syncClassHud();
-            renderUpgradedBag();
+            renderUpgradedBag(onBack);
           };
         }
         var ab = $('v2ModalBody').querySelectorAll('[data-eqa]');
         for (var j = 0; j < ab.length; j++) {
           ab[j].onclick = function () {
-            var id = this.getAttribute('data-eqa');
-            s.equippedArmorId = id;
-            VG.v11.save();
-            toast('已穿戴：' + s.armors[id].name + '（属性已实时生效）', 1800, 'jade');
-            renderUpgradedBag();
+            var r = VG.v11.equipArmor(this.getAttribute('data-eqa'));
+            toast(r.msg, 1800, 'jade');
+            renderUpgradedBag(onBack);
           };
         }
       });
   }
 
+  VG.openAuctionForMaterial = function (matId, missingQty, returnCtx) {
+    E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
+    $('v2ModalBg').classList.remove('locked', 'guard');
+    $('v2ModalTitle').textContent = '迷迷拍卖行 · 缺料补货';
+    $('v2ModalBody').innerHTML = '';
+    var host = $('v2V11Host'); host.innerHTML = '';
+    $('v2ModalBg').classList.add('on');
+    VG.auctionUI.openForMaterial(host, matId, missingQty, returnCtx);
+  };
+  VG.openAnvilWithState = function (saved) {
+    E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
+    $('v2ModalBg').classList.remove('locked', 'guard');
+    $('v2ModalTitle').textContent = '奥赫玛铁砧工坊 · 武器与防具强化';
+    $('v2ModalBody').innerHTML = '';
+    var host = $('v2V11Host'); host.innerHTML = '';
+    $('v2ModalBg').classList.add('on');
+    VG.anvilUI.render(host, { restore: saved });
+  };
+
   function openV11Section(section, title) {
     if (section === 'gacha_scene' || section === 'gacha') {
       closeModal(true);
-      E.paused = true;
-      releaseRockerSafe();
-      E.clearInputs();
+      E.paused = true; releaseRockerSafe(); E.clearInputs();
       VG.gachaScene.show(function () { syncClassHud(); });
       return;
     }
     if (section === 'dungeons') { renderDungeonSelect(); return; }
     if (section === 'bag') { renderUpgradedBag(); return; }
+    if (section === 'gather') { closeModal(true); E.enterGather(); return; }
+    if (section === 'gather_info') {
+      toast('采药图鉴：止血草 / 黄金蜜麦 / 夜露花 / 星辉苔 / 深处树根石缝概率出黎明秘银！', 3200, 'jade');
+      return;
+    }
+    if (section === 'abyss_enter') { closeModal(true); E.startAbyssRun(); return; }
+    if (section === 'abyss_records') { renderAbyssRecordsModal(); return; }
+    if (section === 'anvil' && VG.anvilUI) { VG.openAnvilWithState(null); return; }
+    if (section === 'auction' && VG.auctionUI) {
+      E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
+      $('v2ModalBg').classList.remove('locked', 'guard');
+      $('v2ModalTitle').textContent = '迷迷拍卖行 · 跨城系统寄售';
+      $('v2ModalBody').innerHTML = '';
+      var ahost = $('v2V11Host'); ahost.innerHTML = '';
+      $('v2ModalBg').classList.add('on');
+      VG.auctionUI.render(ahost);
+      return;
+    }
     if (section === 'recycle' && VG.recycleUI) {
-      E.paused = true;
-      releaseRockerSafe();
-      E.clearInputs();
-      modalLocked = false;
+      E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
       $('v2ModalBg').classList.remove('locked', 'guard');
       $('v2ModalTitle').textContent = '奥赫玛 · 物资回收处';
       $('v2ModalBody').innerHTML = '';
-      var rhost = $('v2V11Host');
-      rhost.innerHTML = '';
+      var rhost = $('v2V11Host'); rhost.innerHTML = '';
       $('v2ModalBg').classList.add('on');
       VG.recycleUI.render(rhost);
       return;
     }
     if (section === 'forum' && VG.forumUI) {
-      E.paused = true;
-      releaseRockerSafe();
-      E.clearInputs();
-      modalLocked = false;
+      E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
       $('v2ModalBg').classList.remove('locked', 'guard');
       $('v2ModalTitle').textContent = '梦叶论坛 · 千夜浮梦叶';
       $('v2ModalBody').innerHTML = '';
-      var fhost = $('v2V11Host');
-      fhost.innerHTML = '';
+      var fhost = $('v2V11Host'); fhost.innerHTML = '';
       $('v2ModalBg').classList.add('on');
       VG.forumUI.render(fhost);
       return;
     }
     if (!VG.v11ui) { toast('外围系统模块未加载', 1800, 'pink'); return; }
-    E.paused = true;
-    releaseRockerSafe();
-    E.clearInputs();
-    modalLocked = false;
+    E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
     $('v2ModalBg').classList.remove('locked', 'guard');
     $('v2ModalTitle').textContent = title || '奥赫玛工坊';
     $('v2ModalBody').innerHTML = '';
-    var host = $('v2V11Host');
-    host.innerHTML = '';
+    var host = $('v2V11Host'); host.innerHTML = '';
     $('v2ModalBg').classList.add('on');
-
-    if (section === 'anvil') VG.v11ui.renderAnvil(host);
-    else if (section === 'shop') VG.v11ui.renderShop(host);
-    else if (section === 'auction') VG.v11ui.renderAuction(host);
+    if (section === 'shop') VG.v11ui.renderShop(host);
     else if (section === 'board') VG.v11ui.renderBoard(host);
     else VG.v11ui.buildOkhemaHub(host);
   }
@@ -694,77 +814,141 @@
     openV11Section(n.action, n.name);
   }
 
+  /* 四分类古典神话暂停菜单：冒险 / 旅人 / 奥赫玛 / 系统设置 */
   function openMenuModal() {
-    var s = (VG.v11 && VG.v11.s) || { coins: 0, photo: 100, fatigue: 100, reviveCoins: 0, items: {} };
-    var muted = VG.audio && VG.audio.isMuted ? VG.audio.isMuted() : false;
-    var dmgOn = E.showDmgNums;
-    var inDungeonOrClear = (E.mode === 'dungeon' || E.mode === 'clear' || E.mode === 'dead');
-    openCustomModal('暂停与菜单 · 千夜浮梦叶', '' +
+    var s = (VG.v11 && VG.v11.s) || { coins: 0, photo: 100, fatigue: 100, reviveCoins: 0, items: {}, settings: {} };
+    var bp = (VG.bgm && VG.bgm.getPrefs) ? VG.bgm.getPrefs() : { bgmOn: true, bgmVol: 0.45, sfxOn: true, sfxVol: 0.85 };
+    var vfxQ = (s.settings && s.settings.vfxQuality) || E.vfxQuality || 'high';
+    var inDungeonOrClear = (E.mode === 'dungeon' || E.mode === 'clear' || E.mode === 'dead' || E.mode === 'abyss_rest');
+    var menuTab = openMenuModal._tab || 'adv';
+
+    var body = '' +
       '<div class="v2-status-strip">' +
         '<span>旅人：<b>' + (s.playerName || '旅人') + '</b></span>' +
-        '<span>金币：<b>' + (s.coins || 0) + '</b></span>' +
+        '<span>金币：<b>' + (VG.balance ? VG.balance.formatNum(s.coins || 0) : (s.coins || 0)) + '</b></span>' +
         '<span>复活币：<b>' + (s.reviveCoins || 0) + '</b></span>' +
-        '<span>光合：<b>' + Math.round(s.photo || 100) + '%</b></span>' +
-        '<span>疲劳：<b>' + Math.round(s.fatigue || 100) + '%</b></span>' +
+        '<span>深渊券：<b>' + ((s.items && s.items.abyss_ticket) || 0) + '</b></span>' +
+        '<span>保护券：<b>' + ((s.items && s.items.protect_charm) || 0) + '</b></span>' +
       '</div>' +
-      '<div class="v2-menu-grid">' +
-        '<button class="v2-menu-btn" data-act="resume">' + (E.mode === 'clear' ? '查看通关结算' : '继续游玩') + '</button>' +
-        (inDungeonOrClear && isOnboarded() ? '<button class="v2-menu-btn" data-act="safe_exit">安全退出副本</button>' : '') +
-        (isOnboarded() ? '<button class="v2-menu-btn" data-act="town">返回奥赫玛街市</button>' : '') +
-        (isOnboarded() ? '<button class="v2-menu-btn" data-act="dungeons">出征副本选择</button>' : '<button class="v2-menu-btn" data-act="retry_tut">重开新手试炼</button>') +
-        '<button class="v2-menu-btn" data-act="switch_cls">切换职业</button>' +
-        '<button class="v2-menu-btn" data-act="bag">装备与行囊</button>' +
-        '<button class="v2-menu-btn" data-act="recycle">物资回收处</button>' +
-        '<button class="v2-menu-btn" data-act="anvil">奥赫玛铁砧</button>' +
-        '<button class="v2-menu-btn" data-act="shop">奇美拉杂货摊</button>' +
-        '<button class="v2-menu-btn" data-act="gacha_scene">神兵祈愿</button>' +
-        '<button class="v2-menu-btn" data-act="auction">迷迷拍卖行</button>' +
-        '<button class="v2-menu-btn" data-act="forum">梦叶论坛</button>' +
-        (isOnboarded() ? '<button class="v2-menu-btn" data-act="treehouse">回访树屋</button>' : '') +
-        '<button class="v2-menu-btn" data-act="mute">音效：' + (muted ? '关' : '开') + '</button>' +
-        '<button class="v2-menu-btn" data-act="dmg">伤害数字：' + (dmgOn ? '开' : '关') + '</button>' +
-        '<button class="v2-menu-btn" data-act="fs">切换全屏</button>' +
-        '<button class="v2-menu-btn warn" data-act="reset_save">重置新档</button>' +
-      '</div>', function () {
-        var btns = $('v2ModalBody').querySelectorAll('[data-act]');
-        for (var i = 0; i < btns.length; i++) {
-          btns[i].addEventListener('click', function () {
-            var a = this.getAttribute('data-act');
-            if (a === 'resume') {
-              if (E.mode === 'clear' && lastClearSummary) showClearModal(lastClearSummary);
-              else closeModal(true);
-            } else if (a === 'safe_exit' || a === 'town') {
-              E.clearPendingState();
-              closeModal(true);
-              E.enterTown();
-            } else if (a === 'retry_tut') {
-              E.clearPendingState();
-              closeModal(true);
-              E.startDungeon('tutorial_forest', 0);
-            } else if (a === 'switch_cls') { closeModal(true); VG.story.showClassSelect(true); }
-            else if (a === 'treehouse') { closeModal(true); VG.story.showEmptyTreehouse(function () { E.enterTown(); }); }
-            else if (a === 'mute') {
-              if (VG.audio && VG.audio.toggleMuted) {
-                var m = VG.audio.toggleMuted();
-                this.textContent = '音效：' + (m ? '关' : '开');
-              }
-            } else if (a === 'dmg') {
-              E.showDmgNums = !E.showDmgNums;
-              this.textContent = '伤害数字：' + (E.showDmgNums ? '开' : '关');
-            } else if (a === 'fs') toggleFullscreen();
-            else if (a === 'reset_save') {
-              if (window.confirm('确认清空当前本地存档并从头体验开场剧情？（复活币将重新初始化为10枚）')) {
-                try { localStorage.removeItem('valoros.save.v11'); } catch (e) {}
-                location.reload();
-              }
-            } else openV11Section(a, this.textContent);
-          });
-        }
+      '<div class="pm-tabs">' +
+        '<button type="button" class="pm-tab' + (menuTab === 'adv' ? ' on' : '') + '" data-pmtab="adv">⚔ 冒险</button>' +
+        '<button type="button" class="pm-tab' + (menuTab === 'hero' ? ' on' : '') + '" data-pmtab="hero">◈ 旅人</button>' +
+        '<button type="button" class="pm-tab' + (menuTab === 'city' ? ' on' : '') + '" data-pmtab="city">🏛 奥赫玛</button>' +
+        '<button type="button" class="pm-tab' + (menuTab === 'sys' ? ' on' : '') + '" data-pmtab="sys">⚙ 系统设置</button>' +
+      '</div>';
+
+    if (menuTab === 'adv') {
+      body += '<div class="v2-menu-grid">' +
+        '<button class="v2-menu-btn primary" data-act="resume">▸ ' + (E.mode === 'clear' ? '查看通关结算' : E.mode === 'abyss_rest' ? '返回休整营地' : '继续游玩') + '</button>' +
+        (isOnboarded() ? '<button class="v2-menu-btn" data-act="dungeons">⚔ 出征普通副本</button>' : '<button class="v2-menu-btn" data-act="retry_tut">重开新手试炼</button>') +
+        (isOnboarded() ? '<button class="v2-menu-btn" data-act="abyss_enter">🌀 无尽极境深渊</button>' : '') +
+        (isOnboarded() ? '<button class="v2-menu-btn" data-act="gather">🌿 溪畔采药安全区</button>' : '') +
+        (inDungeonOrClear && isOnboarded() ? '<button class="v2-menu-btn warn" data-act="safe_exit">↩ 安全退出副本</button>' : '') +
+      '</div>';
+    } else if (menuTab === 'hero') {
+      body += '<div class="v2-menu-grid">' +
+        '<button class="v2-menu-btn primary" data-act="bag">🎒 装备与行囊</button>' +
+        '<button class="v2-menu-btn" data-act="switch_cls">⇄ 切换职业</button>' +
+        '<button class="v2-menu-btn" data-act="abyss_records">☍ 深渊挑战记录</button>' +
+        '<button class="v2-menu-btn" data-act="anvil">⚒ 强化武器/防具</button>' +
+      '</div>';
+    } else if (menuTab === 'city') {
+      body += '<div class="v2-menu-grid">' +
+        (isOnboarded() ? '<button class="v2-menu-btn primary" data-act="town">🏛 返回中央广场</button>' : '') +
+        '<button class="v2-menu-btn" data-act="anvil">⚒ 奥赫玛铁砧</button>' +
+        '<button class="v2-menu-btn" data-act="gacha_scene">✦ 神兵祭坛祈愿</button>' +
+        '<button class="v2-menu-btn" data-act="auction">⚖ 迷迷拍卖行</button>' +
+        '<button class="v2-menu-btn" data-act="shop">🛒 奇美拉杂货摊</button>' +
+        '<button class="v2-menu-btn" data-act="recycle">♻ 物资回收处</button>' +
+        '<button class="v2-menu-btn" data-act="forum">✎ 梦叶论坛</button>' +
+        (isOnboarded() ? '<button class="v2-menu-btn" data-act="treehouse">❀ 回访树屋</button>' : '') +
+      '</div>';
+    } else {
+      body += '<div class="pm-settings">' +
+        '<div class="pm-set-row"><span>背景音乐（BGM）</span><button type="button" class="myth-btn small ' + (bp.bgmOn ? 'primary' : 'ghost') + '" id="pmBgmTog">' + (bp.bgmOn ? '开' : '关') + '</button><input type="range" id="pmBgmVol" min="0" max="100" value="' + Math.round(bp.bgmVol * 100) + '"></div>' +
+        '<div class="pm-set-row"><span>战斗音效（SFX）</span><button type="button" class="myth-btn small ' + (bp.sfxOn ? 'primary' : 'ghost') + '" id="pmSfxTog">' + (bp.sfxOn ? '开' : '关') + '</button><input type="range" id="pmSfxVol" min="0" max="100" value="' + Math.round(bp.sfxVol * 100) + '"></div>' +
+        '<div class="pm-set-row"><span>特效画质</span><div class="pm-qbtns">' +
+          '<button type="button" class="myth-btn tiny ' + (vfxQ === 'high' ? 'primary' : 'ghost') + '" data-vfxq="high">高</button>' +
+          '<button type="button" class="myth-btn tiny ' + (vfxQ === 'med' ? 'primary' : 'ghost') + '" data-vfxq="med">标准</button>' +
+          '<button type="button" class="myth-btn tiny ' + (vfxQ === 'low' ? 'primary' : 'ghost') + '" data-vfxq="low">轻量</button>' +
+        '</div></div>' +
+        '<div class="pm-set-row"><span>显示与屏幕</span><div class="pm-qbtns">' +
+          '<button type="button" class="myth-btn small ghost" data-act="dmg">伤害数字：' + (E.showDmgNums ? '开' : '关') + '</button>' +
+          '<button type="button" class="myth-btn small ghost" data-act="fs">切换全屏</button>' +
+        '</div></div>' +
+        '<details class="pm-danger"><summary>▸ 危险区域：存档管理</summary>' +
+          '<p>重置后将清空当前浏览器本地全部进度与装备（复活币重设为 10 枚）。</p>' +
+          '<button type="button" class="myth-btn small warn" data-act="reset_save">清空存档并重新开始</button>' +
+        '</details>' +
+      '</div>';
+    }
+
+    openCustomModal('暂停与菜单 · 千夜浮梦叶', body, function () {
+      $('v2ModalBody').querySelectorAll('[data-pmtab]').forEach(function (t) {
+        t.onclick = function () { openMenuModal._tab = this.getAttribute('data-pmtab'); openMenuModal(); };
       });
+      if ($('pmBgmTog')) $('pmBgmTog').onclick = function () {
+        var on = !(VG.bgm && VG.bgm.getPrefs().bgmOn);
+        VG.bgm && VG.bgm.setBgmOn(on);
+        openMenuModal();
+      };
+      if ($('pmBgmVol')) $('pmBgmVol').oninput = function () { VG.bgm && VG.bgm.setBgmVol(this.value / 100); };
+      if ($('pmSfxTog')) $('pmSfxTog').onclick = function () {
+        var on = !(VG.bgm && VG.bgm.getPrefs().sfxOn);
+        VG.bgm && VG.bgm.setSfxOn(on);
+        openMenuModal();
+      };
+      if ($('pmSfxVol')) $('pmSfxVol').oninput = function () { VG.bgm && VG.bgm.setSfxVol(this.value / 100); };
+      $('v2ModalBody').querySelectorAll('[data-vfxq]').forEach(function (qBtn) {
+        qBtn.onclick = function () {
+          var q = this.getAttribute('data-vfxq');
+          E.vfxQuality = q;
+          if (VG.v11 && VG.v11.s) {
+            if (!VG.v11.s.settings) VG.v11.s.settings = {};
+            VG.v11.s.settings.vfxQuality = q; VG.v11.save();
+          }
+          toast('特效画质已切换为：' + (q === 'high' ? '高' : q === 'med' ? '标准' : '轻量'), 1400, 'jade');
+          openMenuModal();
+        };
+      });
+
+      var btns = $('v2ModalBody').querySelectorAll('[data-act]');
+      for (var i = 0; i < btns.length; i++) {
+        btns[i].addEventListener('click', function () {
+          var a = this.getAttribute('data-act');
+          if (a === 'resume') {
+            if (E.mode === 'clear' && lastClearSummary) showClearModal(lastClearSummary);
+            else if (E.mode === 'abyss_rest') showAbyssRestModal();
+            else closeModal(true);
+          } else if (a === 'safe_exit') {
+            if (VG.abyss && VG.abyss.active) VG.abyss.settle();
+            E.clearPendingState(); closeModal(true); E.enterTown('expedition', 790);
+          } else if (a === 'town') {
+            E.clearPendingState(); closeModal(true); E.enterTown('plaza');
+          } else if (a === 'retry_tut') {
+            E.clearPendingState(); closeModal(true); E.startDungeon('tutorial_forest', 0);
+          } else if (a === 'switch_cls') { closeModal(true); VG.story.showClassSelect(true); }
+          else if (a === 'treehouse') { closeModal(true); VG.story.showEmptyTreehouse(function () { E.enterTown('plaza'); }); }
+          else if (a === 'dmg') {
+            E.showDmgNums = !E.showDmgNums;
+            if (VG.v11 && VG.v11.s && VG.v11.s.settings) { VG.v11.s.settings.showDmgNums = E.showDmgNums; VG.v11.save(); }
+            this.textContent = '伤害数字：' + (E.showDmgNums ? '开' : '关');
+          } else if (a === 'fs') toggleFullscreen();
+          else if (a === 'reset_save') {
+            if (window.confirm('第一次确认：清空当前本地全部存档？') && window.confirm('第二次确认：操作不可撤销，确定清空并从头开始？')) {
+              try { localStorage.removeItem('valoros.save.v11'); } catch (e) {}
+              location.reload();
+            }
+          } else openV11Section(a, this.textContent);
+        });
+      }
+    });
   }
 
   function onEngineState(mode) {
-    if (mode === 'clear') {
+    if (mode === 'abyss_rest') {
+      showAbyssRestModal();
+    } else if (mode === 'clear') {
       var st = (VG.v11 && VG.v11.s && VG.v11.s.pendingClear) || {
         dungeonId: E.dungeonId,
         dungeonName: E.dungeon ? E.dungeon.name : '副本',
@@ -780,6 +964,7 @@
       showClearModal(st);
     } else if (mode === 'dead') {
       var revCnt = (VG.v11 && VG.v11.s.reviveCoins) || 0;
+      var inAbyss = (E.dungeonId === 'endless_abyss' && VG.abyss);
       var deadAct = false;
       function runDeadOnce(fn) {
         if (performance.now() < modalGuardUntil || deadAct) return;
@@ -795,15 +980,38 @@
         '</div>' +
         '<div class="dlg-actions" style="justify-content:center;flex-wrap:wrap;margin-top:12px;">' +
           '<button class="myth-btn primary" id="deadRevive" type="button"' + (revCnt <= 0 ? ' disabled' : '') + '>消耗 1 枚复活币继续战斗</button>' +
-          '<button class="myth-btn" id="deadRetry" type="button">重新挑战本副本</button>' +
-          (isOnboarded() ? '<button class="myth-btn ghost" id="deadTown" type="button">返回奥赫玛</button>' : '') +
+          '<button class="myth-btn" id="deadRetry" type="button">' + (inAbyss ? '结算并重新开启深渊' : '重新挑战本副本') + '</button>' +
+          (isOnboarded() ? '<button class="myth-btn ghost" id="deadTown" type="button">' + (inAbyss ? '放弃挑战 · 结算并返回奥赫玛' : '返回奥赫玛') + '</button>' : '') +
         '</div>', function () {
           $('deadRevive').onclick = function () {
             if (revCnt <= 0) return;
             runDeadOnce(function () { E.revive(); });
           };
-          $('deadRetry').onclick = function () { runDeadOnce(function () { E.clearPendingState(); E.startDungeon(E.dungeonId, 0); }); };
-          if ($('deadTown')) $('deadTown').onclick = function () { runDeadOnce(function () { E.clearPendingState(); E.enterTown(); }); };
+          $('deadRetry').onclick = function () {
+            runDeadOnce(function () {
+              E.clearPendingState();
+              if (inAbyss) {
+                var out = VG.abyss.settle();
+                if (out && out.gold) toast('已结算上轮深渊：+' + out.gold + ' 金币 · +' + out.shards + ' 晶屑', 2400, 'jade');
+                var rr = E.startAbyssRun();
+                if (!rr || !rr.ok) E.enterTown('expedition', 790);
+              } else {
+                E.startDungeon(E.dungeonId, 0);
+              }
+            });
+          };
+          if ($('deadTown')) $('deadTown').onclick = function () {
+            runDeadOnce(function () {
+              E.clearPendingState();
+              if (inAbyss) {
+                var out2 = VG.abyss.settle();
+                if (out2) toast('深渊已结算：+' + out2.gold + ' 金币 · +' + out2.shards + ' 晶屑 · +' + out2.cores + ' 蚀核', 2600, 'jade');
+                E.enterTown('expedition', 790);
+              } else {
+                E.enterTown();
+              }
+            });
+          };
         }, { locked: true, guardMs: 520 });
     }
     syncHud();
@@ -883,26 +1091,57 @@
       E.startDungeon(did, 0);
     };
 
-    // 点击城镇 NPC / 副本开启的传送门直接交互
+    // 点击城镇 NPC / 采药节点 / 副本开启的传送门直接交互
     canvas.addEventListener('pointerdown', function (ev) {
       if (E.activeDialog || isModalOpen() || (VG.gachaScene && VG.gachaScene.open)) return;
       var pt = toLocalXY(canvas, ev.clientX, ev.clientY);
       var worldX = (pt.x / Math.max(1, pt.w)) * E.viewW + E.camX;
       if (E.mode === 'town') {
-        if (Math.abs(worldX - D.town.portalX) < 56) { renderDungeonSelect(); return; }
-        for (var i = 0; i < D.town.npcs.length; i++) {
-          var n = D.town.npcs[i];
-          if (Math.abs(worldX - n.x) < 56 && Math.abs(E.P.x - n.x) < 190) {
-            E.openNpcDialog(n);
-            return;
+        var tz = E.getTownZone ? E.getTownZone() : D.town;
+        if (tz.portalX && Math.abs(worldX - tz.portalX) < 58) { renderDungeonSelect(); return; }
+        if (tz.leftGate && Math.abs(worldX - tz.leftGate.x) < 46) {
+          var tl = D.townZones[tz.leftGate.to];
+          E.enterTown(tz.leftGate.to, tl && tl.rightGate ? tl.rightGate.x - 78 : tl.width - 260); return;
+        }
+        if (tz.rightGate && Math.abs(worldX - tz.rightGate.x) < 46) {
+          var tr = D.townZones[tz.rightGate.to];
+          E.enterTown(tz.rightGate.to, tr && tr.leftGate ? tr.leftGate.x + 78 : 220); return;
+        }
+        if (tz.fountainX && Math.abs(worldX - tz.fountainX) < 70) {
+          toast('喷泉的水冰冰凉凉的，带着一丝清甜麦香♪', 2000, 'jade'); return;
+        }
+        var tnpcs = tz.npcs || [];
+        for (var i = 0; i < tnpcs.length; i++) {
+          var n = tnpcs[i];
+          if (Math.abs(worldX - n.x) < 62) { E.openNpcDialog(n); return; }
+        }
+      } else if (E.mode === 'gather' && VG.gather) {
+        if (Math.abs(worldX - VG.gather.exitX) < 46) { E.enterTown('expedition', 430); return; }
+        if (Math.abs(worldX - VG.gather.anna.x) < 52) { E.openNpcDialog(VG.gather.anna); return; }
+        for (var gi = 0; gi < VG.gather.nodes.length; gi++) {
+          var nd = VG.gather.nodes[gi];
+          if (nd.cd <= 0 && Math.abs(worldX - nd.x) < 42 && Math.abs(E.P.x - nd.x) < 120) {
+            VG.gather.startGather(nd); return;
           }
         }
       } else if (E.mode === 'dungeon' && E.portalOpen && E.room && !E.room.isBossRoom) {
-        if (Math.abs(worldX - E.room.portalX) < 58 && Math.abs(E.P.x - E.room.portalX) < 220) {
-          E.startDungeon(E.dungeonId, E.roomIdx + 1);
+        if (Math.abs(worldX - E.room.portalX) < 60) {
+          if (E.dungeonId === 'endless_abyss' && VG.abyss) E.enterAbyssFloor(VG.abyss.floor + 1);
+          else E.startDungeon(E.dungeonId, E.roomIdx + 1);
         }
       }
     });
+
+    // 绑定奥赫玛 3 区快捷传送条
+    if ($('v2TownBar')) {
+      $('v2TownBar').querySelectorAll('[data-tzone]').forEach(function (btn) {
+        btn.onclick = function () {
+          var zid = this.getAttribute('data-tzone');
+          if (zid === 'gather') E.enterGather();
+          else E.enterTown(zid);
+        };
+      });
+    }
 
     bindInputs();
     bindGachaUI();
