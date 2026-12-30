@@ -17,6 +17,7 @@
     storyBgKey: 'bg_forest_far',
     storyCyrene: false,
     storyRipple: 0,
+    storyScene: { act: 'walk', camX: 0, targetCamX: 0, travX: 110, mobX: 590, cyreneX: 340, showMobs: false, showCyrene: false, showBang: false, ripple: 0, petals: [] },
     classId: 'phainon',
     dungeonId: 'dungeon_forest',
     dungeon: null,
@@ -32,11 +33,12 @@
     paused: false,
     showDmgNums: true,
 
-    /* 整本共享状态（跨房与复活严格继承，不刷新！） */
+    /* 整本共享状态（跨房与复活严格继承，不刷新！通关与奖励领取状态分离） */
     run: {
       potionsLeft: R.POTIONS_PER_RUN,
       trialUltUsed: false,
-      clearPaid: false
+      cleared: false,
+      rewardClaimed: false
     },
 
     P: null,
@@ -84,23 +86,25 @@
     E.classId = (cid === 'castorice') ? 'castorice' : 'phainon';
     if (VG.v11 && VG.v11.s) {
       VG.v11.s.classId = E.classId;
-      // 同步切换默认本职业武器（若当前未装备五星或对应武器）
-      var curW = VG.v11.s.weapons[VG.v11.s.equippedId];
-      if (!curW || (curW.classId && curW.classId !== E.classId)) {
-        var sigId = E.classId === 'castorice' ? 'w_castorice' : 'w_phainon';
-        var stId = E.classId === 'castorice' ? 'starter_cas' : 'starter';
-        if (VG.v11.s.weapons[sigId]) VG.v11.s.equippedId = sigId;
-        else if (VG.v11.s.weapons[stId]) VG.v11.s.equippedId = stId;
-      }
+      // 严禁跨职业继续穿戴不适配武器；安全卸下留在行囊并自动切换至本职最强合法武器！
+      VG.v11.sanitizeEquippedWeapon(E.classId);
       VG.v11.save();
     }
     if (VG.save) VG.save.classId = E.classId;
   };
 
+  E.clearPendingState = function () {
+    if (VG.v11 && VG.v11.s) {
+      VG.v11.s.pendingClear = null;
+      VG.v11.save();
+    }
+  };
+
   E.hasSigEquipped = function () {
     if (!VG.v11 || !VG.v11.s) return false;
     var needId = E.classId === 'castorice' ? 'w_castorice' : 'w_phainon';
-    return VG.v11.s.equippedId === needId && !!VG.v11.s.weapons[needId];
+    var wp = VG.v11.s.weapons[VG.v11.s.equippedId];
+    return VG.v11.s.equippedId === needId && !!wp && VG.v11.canEquipWeapon(wp, E.classId).ok;
   };
 
   E.hasSigOwned = function () {
@@ -127,14 +131,18 @@
 
   function getStats() {
     var s = (VG.v11 && VG.v11.s) || {};
-    var wp = (s.weapons && s.weapons[s.equippedId]) || { atk: 12, plus: 0, refine: 1 };
+    var rawWp = s.weapons && s.weapons[s.equippedId];
+    // 双重职业校验：跨职业武器绝不参与实际战斗属性计算！
+    var validWp = (rawWp && (!VG.v11 || !VG.v11.canEquipWeapon || VG.v11.canEquipWeapon(rawWp, E.classId).ok))
+      ? rawWp
+      : { atk: 12, plus: 0, refine: 1 };
     var arm = (s.armors && s.armors[s.equippedArmorId]) || { def: 4, maxHp: 20, crit: 0 };
-    var refineMul = 1 + ((wp.refine || 1) - 1) * 0.045;
-    var plusAtk = (wp.plus || 0) * 3.2;
+    var refineMul = 1 + ((validWp.refine || 1) - 1) * 0.045;
+    var plusAtk = (validWp.plus || 0) * 3.2;
     return {
-      atk: Math.round((20 + (wp.atk || 12) + plusAtk) * refineMul),
+      atk: Math.round((20 + (validWp.atk || 12) + plusAtk) * refineMul),
       def: arm.def || 4,
-      maxHp: Math.round(150 + (arm.maxHp || 20) + (wp.plus || 0) * 3),
+      maxHp: Math.round(150 + (arm.maxHp || 20) + (validWp.plus || 0) * 3),
       crit: Math.min(0.65, 0.16 + (arm.crit || 0))
     };
   }
@@ -203,14 +211,28 @@
     notify();
   };
 
-  E.showStoryBackdrop = function (bgKey, showCyrene, ripple) {
+  E.showStoryBackdrop = function (bgKey, showCyrene, ripple, scenePatch) {
     E.mode = 'story_bg';
     E.storyBgKey = bgKey || 'bg_forest_far';
     E.storyCyrene = !!showCyrene;
     E.storyRipple = ripple || 0;
-    E.camX = 0;
+    if (scenePatch) {
+      E.storyScene = Object.assign({
+        act: 'static', camX: 0, targetCamX: 0, travX: 110, mobX: 590, cyreneX: 340,
+        showMobs: false, showCyrene: !!showCyrene, showBang: false, ripple: ripple || 0, petals: []
+      }, scenePatch);
+    } else {
+      E.storyScene = { act: 'static', camX: 0, targetCamX: 0, travX: 110, mobX: 590, cyreneX: 340, showMobs: false, showCyrene: !!showCyrene, showBang: false, ripple: ripple || 0, petals: [] };
+    }
+    E.camX = E.storyScene.camX || 0;
     seedMotes(bgKey === 'bg_treehouse' ? 'pink' : 'forest');
     notify();
+  };
+
+  E.updateStoryScene = function (patch) {
+    if (!E.storyScene) return;
+    Object.assign(E.storyScene, patch || {});
+    if (patch && patch.ripple != null) E.storyRipple = patch.ripple;
   };
 
   E.enterTown = function () {
@@ -233,12 +255,17 @@
     if (roomIndex == null) roomIndex = 0;
 
     if (roomIndex === 0) {
-      // 完整新开一个副本 -> 重置整本共享药水(3次) / 免费奥义试用(1次) / 通关结算锁
+      // 完整新开一个副本 -> 重置整本共享药水(3次) / 免费奥义试用(1次) / 通关与奖励领取状态
       E.run = {
         potionsLeft: R.POTIONS_PER_RUN,
         trialUltUsed: false,
-        clearPaid: false
+        cleared: false,
+        rewardClaimed: false
       };
+      if (VG.v11 && VG.v11.s && VG.v11.s.pendingClear) {
+        VG.v11.s.pendingClear = null;
+        VG.v11.save();
+      }
       E.combo = 0; E.comboT = 0; E.maxCombo = 0; E.killsTotal = 0;
       E.clearStats = { coins: 0, shards: 0, mithril: 0, gears: [], time: 0, isTutorial: !!dCfg.isTutorial };
       E.P = makePlayer(105);
@@ -613,7 +640,28 @@
       if (E.P) E.P.x = E.camX + 210;
       return;
     }
-    if (E.mode === 'story_bg' || E.paused || E.activeDialog) return;
+    if (E.mode === 'story_bg') {
+      var sc = E.storyScene;
+      if (sc) {
+        sc.camX += (sc.targetCamX - sc.camX) * Math.min(1, dt * 3.2);
+        if (sc.act === 'lunge' && sc.travX < sc.mobX - 66) sc.travX = Math.min(sc.mobX - 66, sc.travX + 260 * dt);
+        if (sc.act === 'recoil' && sc.travX > 145) sc.travX = Math.max(145, sc.travX - 240 * dt);
+        if (sc.ripple > 0 && sc.ripple < 1.8) sc.ripple += dt * 0.9;
+        if (sc.showPetals) {
+          if (sc.petals.length < 22 && Math.random() < 0.35) {
+            sc.petals.push({ x: Math.random() * W, y: -8, vx: rnd(-26, -8), vy: rnd(22, 46), sz: rnd(2.5, 5), rot: Math.random() * 6 });
+          }
+          for (var pi = sc.petals.length - 1; pi >= 0; pi--) {
+            var pt0 = sc.petals[pi];
+            pt0.x += (pt0.vx + Math.sin(E.time * 3 + pi) * 8) * dt;
+            pt0.y += pt0.vy * dt; pt0.rot += dt * 2.2;
+            if (pt0.y > H + 10) sc.petals.splice(pi, 1);
+          }
+        }
+      }
+      return;
+    }
+    if (E.paused || E.activeDialog) return;
 
     if (E.slowmoT > 0) { E.slowmoT = Math.max(0, E.slowmoT - dt); dt *= 0.36; }
     if (E.hitstop > 0) { E.hitstop = Math.max(0, E.hitstop - rawDt); updateFxOnly(dt * 0.3); return; }
@@ -808,7 +856,8 @@
     if (P.state !== 'dash' && P.state !== 'air_atk' && P.state !== 'plunge' && P.state !== 'skill1' && P.state !== 'airborne' && P.state !== 'dead') {
       P.vy += 1180 * dt;
     }
-    P.x = clamp(P.x + P.vx * dt, 26, E.worldW - 26);
+    var safeMaxX = E.worldW - (D.RIGHT_SAFE_PAD || 185);
+    P.x = clamp(P.x + P.vx * dt, 26, safeMaxX);
     var nextY = P.y + P.vy * dt;
     var floor = getFloorAt(P.x, prevY, nextY, P.dropTimer > 0);
     if (floor !== null && P.vy >= 0) {
@@ -1049,7 +1098,8 @@
         }
       }
 
-      m.x = clamp(m.x + m.vx * dt, 34, E.worldW - 34);
+      var mMaxX = E.worldW - (D.RIGHT_SAFE_PAD || 185) - 10;
+      m.x = clamp(m.x + m.vx * dt, 34, mMaxX);
       if (!m.grounded) { m.y += m.vy * dt; if (m.y >= GY) { m.y = GY; m.vy = 0; m.grounded = true; } }
     }
   }
@@ -1107,7 +1157,7 @@
     for (var i = E.loots.length - 1; i >= 0; i--) {
       var l = E.loots[i];
       l.life -= dt; l.bob += dt * 4; l.vy += 860 * dt;
-      l.x = clamp(l.x + l.vx * dt, 30, E.worldW - 30); l.y += l.vy * dt;
+      l.x = clamp(l.x + l.vx * dt, 30, E.worldW - (D.RIGHT_SAFE_PAD || 185) - 16); l.y += l.vy * dt;
       if (l.y >= GY) { l.y = GY; if (Math.abs(l.vy) > 90) { l.vy = -l.vy * 0.42; l.vx *= 0.6; } else { l.vy = 0; l.vx = 0; } }
       if (Math.abs(P.x - l.x) < 68 && P.y > GY - 54) l.x += (P.x - l.x) * Math.min(1, dt * 12);
       if (Math.abs(P.x - l.x) < 26 && Math.abs(P.y - l.y) < 42) { collectLoot(l); E.loots.splice(i, 1); continue; }
@@ -1140,17 +1190,34 @@
     var alive = E.mobs.filter(function (m) { return m.alive; }).length;
     if (!E.portalOpen && allW && alive === 0) {
       if (E.room.isBossRoom) {
-        // 完整通关结算！严格发放 6000 金币一次（绝不按房间重复发放！）
+        // 完整通关结算！分离 cleared 与 rewardClaimed，并持久化待确认快照（绝不重复发 6000 金币！）
         for (var k = E.loots.length - 1; k >= 0; k--) { collectLoot(E.loots[k]); E.loots.splice(k, 1); }
         E.portalOpen = true;
-        if (!E.run.clearPaid) {
-          E.run.clearPaid = true;
+        E.run.cleared = true;
+        E.clearInputs();
+        if (!E.run.rewardClaimed) {
+          E.run.rewardClaimed = true;
           E.clearStats.coins = R.CLEAR_GOLD;
           if (VG.v11) {
             VG.v11.s.coins = (VG.v11.s.coins || 0) + R.CLEAR_GOLD;
             VG.v11.s.stats.bossClears = (VG.v11.s.stats.bossClears || 0) + 1;
-            VG.v11.save();
           }
+        }
+        if (VG.v11 && VG.v11.s) {
+          VG.v11.s.pendingClear = {
+            dungeonId: E.dungeonId,
+            dungeonName: E.dungeon ? E.dungeon.name : '副本',
+            isTutorial: !!(E.dungeon && E.dungeon.isTutorial),
+            coins: E.clearStats.coins,
+            shards: E.clearStats.shards,
+            mithril: E.clearStats.mithril,
+            gears: (E.clearStats.gears || []).slice(),
+            time: E.clearStats.time || 0,
+            maxCombo: E.maxCombo || 0,
+            kills: E.killsTotal || 0,
+            rewardClaimed: true
+          };
+          VG.v11.save();
         }
         E.mode = 'clear';
         if (VG.sfx) VG.sfx.clear();
@@ -1177,8 +1244,14 @@
       if (d < bd) { bd = d; near = D.town.npcs[i]; }
     }
     E.nearNpc = near;
-    if (Math.abs(E.P.x - D.town.portalX) < 36 && E.P.grounded) {
-      E.startDungeon('dungeon_forest', 0);
+    if (Math.abs(E.P.x - D.town.portalX) < 38 && E.P.grounded) {
+      if (VG.ui && VG.ui.openDungeonGate) {
+        E.P.x = D.town.portalX - 54;
+        E.clearInputs();
+        VG.ui.openDungeonGate();
+      } else {
+        E.startDungeon('dungeon_forest', 0);
+      }
     }
   }
 
@@ -1246,23 +1319,109 @@
 
   function drawStoryBackdrop(ctx) {
     var im = A2.img[E.storyBgKey];
+    var sc = E.storyScene || { camX: 0, travX: 110, mobX: 590, cyreneX: 340, showMobs: false, showCyrene: E.storyCyrene, showBang: false, ripple: E.storyRipple, petals: [] };
+    if (E.storyBgKey === 'bg_forest_far' && sc.act !== 'static') {
+      // 活态森林多幕演出：视差背景 + 地面 + 完整旅人 + 完整昔涟（y=236，绝不被底部26%对话栏遮挡！）+ 黑潮怪 + 粉光花瓣时停！
+      if (im) {
+        var fw = im.naturalWidth || im.width;
+        var ox = -(Math.round(sc.camX * 0.28) % fw);
+        if (ox > 0) ox -= fw;
+        for (var x = ox; x < W + fw; x += fw) ctx.drawImage(im, x, -10, fw, H - 18);
+      }
+      var sGY = 248;
+      var gr = A2.img.forest_ground;
+      if (gr) {
+        var gw = gr.naturalWidth || gr.width;
+        var gx0 = -(Math.round(sc.camX) % gw);
+        if (gx0 > 0) gx0 -= gw;
+        for (var gx = gx0; gx < W + gw; gx += gw) ctx.drawImage(gr, gx, sGY - 12, gw, 128);
+      }
+      var fog = ctx.createLinearGradient(0, sGY - 90, 0, sGY + 12);
+      fog.addColorStop(0, 'rgba(18,22,38,0)'); fog.addColorStop(1, 'rgba(18,26,34,0.45)');
+      ctx.fillStyle = fog; ctx.fillRect(0, sGY - 90, W, 102);
+
+      // 树景层次
+      if (A2.img.prop_tree) {
+        var tr = A2.img.prop_tree, span = 340, tox = -(Math.round(sc.camX * 0.55) % span);
+        if (tox > 0) tox -= span;
+        ctx.save(); ctx.globalAlpha = 0.65;
+        for (var tx = tox - 80; tx < W + span; tx += span) ctx.drawImage(tr, tx, sGY - 245, 220, 248);
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(-Math.round(sc.camX), 0);
+      // 1. 旅人小人（根据性别显示新切割的 Q 版旅人！）
+      var gKey = (VG.v11 && VG.v11.s && VG.v11.s.gender === 'female') ? 'traveler_female' : 'traveler_male';
+      var tIm = A2.img[gKey];
+      if (tIm) {
+        var tw = tIm.naturalWidth || tIm.width, th = tIm.naturalHeight || tIm.height;
+        var scT = 104 / Math.max(1, th);
+        drawShadow(ctx, sc.travX, sGY + 2, 22);
+        ctx.imageSmoothingEnabled = true;
+        var bobT = (sc.act === 'walk' || sc.act === 'lunge') ? Math.abs(Math.sin(E.time * 8)) * 3 : Math.sin(E.time * 2.5) * 1.2;
+        ctx.drawImage(tIm, Math.round(sc.travX - tw * scT * 0.5), Math.round(sGY - 104 - bobT), Math.round(tw * scT), 104);
+      }
+      // 2. 完整昔涟（抱书瑟缩于林间空地中央，脚踩 sGY，头顶在 y≈118，完全不被底部约 98px 高对话栏挡住！）
+      if (sc.showCyrene && A2.img.cyrene_scared) {
+        drawShadow(ctx, sc.cyreneX, sGY + 2, 28);
+        var cy = A2.img.cyrene_scared;
+        var cyBob = Math.sin(E.time * (sc.ripple > 0 ? 1.2 : 6)) * (sc.ripple > 0 ? 0.6 : 1.8);
+        ctx.imageSmoothingEnabled = true;
+        ctx.drawImage(cy, Math.round(sc.cyreneX - 62), Math.round(sGY - 122 + cyBob), 124, 124);
+        if (sc.showBang) {
+          ctx.save();
+          ctx.font = 'bold 26px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+          var by = sGY - 134 + Math.sin(E.time * 8) * 3;
+          ctx.lineWidth = 4; ctx.strokeStyle = '#1b0f0a'; ctx.strokeText('！', sc.cyreneX, by);
+          ctx.fillStyle = '#ffdf66'; ctx.fillText('！', sc.cyreneX, by);
+          ctx.restore();
+        }
+      }
+      // 3. 右侧逼近的黑潮怪物（时间凝滞后定格）
+      if (sc.showMobs) {
+        var fMob = sc.ripple > 0 ? 2 : (Math.floor(E.time * 4) % 2);
+        drawShadow(ctx, sc.mobX, sGY + 2, 24);
+        A2.drawFrame(ctx, 'mob_rush', fMob, sc.mobX, sGY, -1, { scale: 1.0 });
+        drawShadow(ctx, sc.mobX + 76, sGY + 2, 22);
+        A2.drawFrame(ctx, 'mob_caster', sc.ripple > 0 ? 2 : (Math.floor(E.time * 3) % 2), sc.mobX + 76, sGY, -1, { scale: 0.96 });
+      }
+      // 4. 粉色时间凝滞涟漪
+      if (sc.ripple > 0) {
+        ctx.save();
+        var rr = sc.ripple * 210;
+        ctx.strokeStyle = 'rgba(255,176,220,' + Math.max(0, 0.92 - sc.ripple * 0.45) + ')';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(sc.cyreneX, sGY - 60, rr, 0, Math.PI * 2); ctx.stroke();
+        ctx.strokeStyle = 'rgba(255,220,240,' + Math.max(0, 0.65 - sc.ripple * 0.35) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(sc.cyreneX, sGY - 60, Math.max(4, rr * 0.72), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.restore();
+      // 5. 飘落粉色花瓣
+      if (sc.petals && sc.petals.length) {
+        ctx.save();
+        for (var pti = 0; pti < sc.petals.length; pti++) {
+          var pt = sc.petals[pti];
+          ctx.save();
+          ctx.translate(pt.x, pt.y); ctx.rotate(pt.rot);
+          ctx.fillStyle = pti % 2 === 0 ? 'rgba(255,190,224,0.9)' : 'rgba(255,226,242,0.85)';
+          ctx.beginPath(); ctx.ellipse(0, 0, pt.sz, pt.sz * 0.55, 0, 0, Math.PI * 2); ctx.fill();
+          ctx.restore();
+        }
+        ctx.restore();
+      }
+      return;
+    }
+
+    // 静态剧情底图（如树屋 / 平静终老结局）
     if (im) {
       var iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height;
-      var sc = Math.max(W / iw, H / ih), dw = iw * sc, dh = ih * sc;
+      var sc2 = Math.max(W / iw, H / ih), dw = iw * sc2, dh = ih * sc2;
       ctx.drawImage(im, (W - dw) * 0.5, (H - dh) * 0.5, dw, dh);
     } else {
       ctx.fillStyle = '#0d1a16'; ctx.fillRect(0, 0, W, H);
-    }
-    if (E.storyCyrene && A2.img.cyrene_scared) {
-      var cy = A2.img.cyrene_scared;
-      ctx.drawImage(cy, W * 0.5 - 64, GY - 128 + Math.sin(E.time * 5) * 2, 128, 128);
-    }
-    if (E.storyRipple > 0) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(255,176,220,' + Math.max(0, 1 - E.storyRipple * 0.65) + ')';
-      ctx.lineWidth = 5;
-      ctx.beginPath(); ctx.arc(W * 0.5, GY - 60, E.storyRipple * 260, 0, Math.PI * 2); ctx.stroke();
-      ctx.restore();
     }
   }
 
@@ -1286,17 +1445,21 @@
     var x = Math.round(n.x), y = GY;
     var isNear = (E.mode === 'town') && E.nearNpc && E.nearNpc.id === n.id;
     var bob = (n.id === 'auction' || n.id === 'gacha') ? Math.round(Math.sin(E.time * 3.2 + x * 0.02) * 2) : 0;
-    drawShadow(ctx, x, y + 1, n.id === 'anvil' || n.id === 'shop' ? 48 : 34);
-    var map = { anvil: 'town_forge', shop: 'town_shop', gacha: 'town_altar', auction: 'town_mimi', qin: 'town_qin' };
+    drawShadow(ctx, x, y + 1, n.id === 'anvil' || n.id === 'shop' ? 50 : 40);
+    var map = { anvil: 'town_forge', shop: 'town_shop', gacha: 'town_altar', auction: 'town_mimi', recycle: 'town_recycle' };
     var spr = A2.img[map[n.id]];
     if (spr) {
       var sw = spr.naturalWidth || spr.width, sh = spr.naturalHeight || spr.height;
-      ctx.drawImage(spr, Math.round(x - sw * 0.5), Math.round(y - sh + 2 + bob), sw, sh);
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = 'high';
+      ctx.drawImage(spr, Math.round(x - sw * 0.5), Math.round(y - sh + 4 + bob), sw, sh);
+      ctx.restore();
     }
     if (E.mode === 'title') return;
     ctx.save();
-    ctx.font = 'bold 9px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
-    var ly = y - 96, tw2 = Math.max(54, n.name.length * 10 + 12);
+    ctx.font = 'bold 9.5px "Microsoft YaHei", sans-serif'; ctx.textAlign = 'center';
+    var ly = y - (spr ? Math.max(106, (spr.naturalHeight || 100) + 2) : 106), tw2 = Math.max(58, n.name.length * 10 + 14);
     ctx.fillStyle = isNear ? 'rgba(32,26,16,0.92)' : 'rgba(14,24,20,0.78)';
     ctx.fillRect(x - tw2 * 0.5, ly - 10, tw2, 13);
     ctx.strokeStyle = isNear ? '#f2cf78' : '#8a6f40'; ctx.lineWidth = 1;

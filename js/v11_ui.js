@@ -289,25 +289,28 @@
     wrap.appendChild(list);
   };
 
-  /* ---------------- 2. 奥赫玛工坊铁砧 ---------------- */
+  /* ---------------- 2. 奥赫玛工坊铁砧（强化目标与当前穿戴彻底解耦！） ---------------- */
   var useProtectFlag = false;
+  var anvilTargetId = null;
   UI11.renderAnvil = function (panel) {
     var wrap = makeSubHeader(panel, '⚒ 奥赫玛工坊铁砧 · 武器强化');
     var s = VG.v11.s;
-    var w = VG.v11.getEquipped();
+    if (!anvilTargetId || !s.weapons[anvilTargetId]) anvilTargetId = VG.v11.getEquipped().id;
+    var w = VG.v11.normalizeWeapon(s.weapons[anvilTargetId]);
     var info = VG.v11.getEnhanceInfo(w);
 
-    // 切换已拥有武器
+    // 切换待强化武器（绝不修改当前装备槽！）
     var wRow = el('div', 'gacha-targets');
     for (var id in s.weapons) {
       (function (wp) {
-        var chip = el('button', 'gacha-chip' + (s.equippedId === wp.id ? ' on' : ''),
-          (wp.rarity === 5 ? '★ ' : '') + wp.name + (wp.plus ? ' +' + wp.plus : '') + (wp.rarity === 5 ? ' (' + VG.v11.refineText(wp.refine) + ')' : ''));
+        wp = VG.v11.normalizeWeapon(wp);
+        var clsTxt = VG.v11.CLASS_NAMES[wp.classId] || '';
+        var chip = el('button', 'gacha-chip' + (anvilTargetId === wp.id ? ' on' : ''),
+          (wp.rarity === 5 ? '★ ' : '') + wp.name + (wp.plus ? ' +' + wp.plus : '') + ' [' + clsTxt + ']' + (wp.rarity === 5 ? ' (' + VG.v11.refineText(wp.refine) + ')' : ''));
         chip.type = 'button';
         chip.addEventListener('pointerdown', function (ev) {
           ev.stopPropagation();
-          s.equippedId = wp.id;
-          VG.v11.save();
+          anvilTargetId = wp.id;
           UI11.renderAnvil(panel);
         });
         wRow.appendChild(chip);
@@ -340,7 +343,7 @@
       }, 'ghost small'));
     }
     act.appendChild(btn(info.max ? '已满级' : '砸向铁砧强化！', function () {
-      var res = VG.v11.enhanceWeapon(useProtectFlag);
+      var res = VG.v11.enhanceWeapon(useProtectFlag, anvilTargetId);
       VG.ui.toast(res.msg, 2200, res.shattered ? 'pink' : res.success ? 'jade' : '');
       UI11.renderAnvil(panel);
     }, 'primary', '⚒'));
@@ -384,7 +387,7 @@
 
     var banner = el('div', 'gacha-banner');
     banner.appendChild(el('div', 'v11-muted',
-      '不抽角色、只抽五职业专武！出率 0.7%（千分之七）｜ 80 抽小保底出金，歪后下次必中定轨（160 大保底）｜ 专精五较专精一强度差不足两成。'));
+      '不抽角色、只抽职业专武！专属武器基础概率 1% ｜ 80 抽保底出金 ｜ 通关任意完整副本奖 6000 金币。'));
     banner.appendChild(el('div', 'v11-muted',
       '当前水位：' + g.pity + ' / 80 抽 ｜ 大保底状态：' + (g.guaranteed ? '★ 下次出金必中定轨！' : '小保底 50%') + ' ｜ 累计出金：' + g.goldCount));
 
@@ -659,40 +662,41 @@
 
     var banner = el('div', 'v11-card ' + (ultUnlocked ? 'gold' : ''));
     banner.appendChild(el('strong', '', '当前职业：【' + (clsMap[curClsId] || curClsId) + '】 ｜ 奥义状态：' + (ultUnlocked ? '✦ 已装备本职专武，极境奥义 [O] 已解锁！' : '🔒 未装备本职五星专武【' + VG.v11.getClassSigName(curClsId) + '】')));
-    banner.appendChild(el('div', 'v11-muted', '提示：抽到其他职业的五星专武，也可在此一键「装备并切换对应职业」立即体验其专属极境奥义！'));
+    banner.appendChild(el('div', 'v11-muted', '提示：剑士仅限剑类武器，冥镰使仅限镰刀类武器；抽到的跨职业武器会安全保存在行囊中。'));
     wrap.appendChild(banner);
 
     var list = el('div', 'sub-scroll');
     var wIds = Object.keys(s.weapons);
     wIds.sort(function (a, b) { return (s.weapons[b].rarity || 0) - (s.weapons[a].rarity || 0); });
     wIds.forEach(function (id) {
-      var wp = s.weapons[id];
+      var wp = VG.v11.normalizeWeapon(s.weapons[id]);
       var isEq = s.equippedId === wp.id;
+      var chk = VG.v11.canEquipWeapon(wp, curClsId);
       var card = el('div', 'v11-card ' + (wp.rarity === 5 ? 'gold' : wp.rarity >= 4.5 ? 'pink' : ''));
       var r1 = el('div', 'v11-row');
-      var tag = wp.rarity === 5 ? '★★★★★ 专武' : wp.rarity >= 4.5 ? '✦ 绑定粉装' : '白板新手';
+      var tag = wp.rarity === 5 ? '★★★★★ 专武' : wp.rarity >= 4.5 ? '✦ 绑定粉装' : '制式武器';
       r1.appendChild(el('strong', '', wp.name + (wp.plus ? ' +' + wp.plus : '') + (wp.rarity === 5 ? ' [' + VG.v11.refineText(wp.refine) + ']' : '')));
       r1.appendChild(el('span', 'res-pill ' + (wp.rarity === 5 ? 'gold' : wp.rarity >= 4.5 ? 'pink' : ''), isEq ? '✔ 已装备' : tag));
       card.appendChild(r1);
-      var ownerCls = wp.classId ? ('专属职业：' + (clsMap[wp.classId] || wp.classId) + '（装备解锁奥义）') : '全职业通用';
+      var ownerCls = '武器类型：' + chk.weaponTypeName + ' ｜ 适用职业：' + chk.reqClassName;
       card.appendChild(el('div', 'v11-muted', '基础攻击 ' + (wp.atk || 10) + ' ｜ ' + ownerCls));
+      if (!chk.ok) {
+        var warn = el('div', 'v11-muted', '【当前职业无法装备】【适用职业：' + chk.reqClassName + '】');
+        warn.style.color = '#ff9d9d';
+        card.appendChild(warn);
+      }
       var r2 = el('div', 'v11-row');
       if (!isEq) {
-        r2.appendChild(btn('立刻装备', function () {
-          var r = VG.v11.equipWeapon(wp.id, false);
-          VG.ui.toast(r.msg, 2400, 'jade');
+        var eqBtn = btn(chk.ok ? '立刻装备' : '无法装备', function () {
+          var r = VG.v11.equipWeapon(wp.id);
+          VG.ui.toast(r.msg, 2400, r.ok ? 'jade' : 'pink');
           UI11.renderBag(panel);
-        }, 'primary small'));
-      }
-      if (wp.rarity === 5 && wp.classId && wp.classId !== curClsId) {
-        r2.appendChild(btn('装备并切至【' + clsMap[wp.classId] + '】开奥义', function () {
-          var r = VG.v11.equipWeapon(wp.id, true);
-          VG.ui.toast(r.msg, 2600, 'jade');
-          UI11.renderBag(panel);
-        }, 'primary small', '✦'));
+        }, chk.ok ? 'primary small' : 'ghost small');
+        if (!chk.ok) eqBtn.disabled = true;
+        r2.appendChild(eqBtn);
       }
       r2.appendChild(btn('去铁砧强化', function () {
-        VG.v11.equipWeapon(wp.id, false);
+        anvilTargetId = wp.id;
         UI11.renderAnvil(panel);
       }, 'ghost small', '⚒'));
       card.appendChild(r2);

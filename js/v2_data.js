@@ -1,4 +1,4 @@
-/* 《翁法罗斯战记 V2.2》核心流程、双职业、装备掉落、3 副本与存档结构配置 */
+/* 《翁法罗斯战记 V2.3》核心流程、双职业、武器适配映射、装备掉落、3 副本与奥赫玛配置 */
 (function () {
   'use strict';
   var VG = (window.VG = window.VG || {});
@@ -7,8 +7,9 @@
     GROUND_Y: 302,
     VIEW_W: 640,
     VIEW_H: 360,
+    RIGHT_SAFE_PAD: 185, // 右侧预留纯景深区，确保传送门与玩家活动区完全避开右侧 6 枚技能按键！
 
-    /* 经济与核心规则（严格按第三阶段要求） */
+    /* 经济与核心规则 */
     RULES: {
       PULL_SINGLE: 300,
       PULL_TEN: 3000,
@@ -20,20 +21,37 @@
       SIG_ULT_CD: 10.0       // 获取专武后奥义冷却（配合怒气 100% 释放）
     },
 
-    /* 两个完整可玩职业 */
+    CLASS_NAMES: {
+      phainon: '负世剑士',
+      castorice: '冥镰使',
+      hyacine: '晨昏医师',
+      anaxa: '理性术士',
+      tribbie: '门径祭司'
+    },
+    WEAPON_TYPES: {
+      sword: '剑类',
+      scythe: '镰刀类',
+      staff: '法杖类',
+      gun: '魔导铳类',
+      chime: '门铃类'
+    },
+
+    /* 两个完整可玩职业（Q 版底图统一造型） */
     classes: {
       phainon: {
         id: 'phainon',
         name: '负世剑士',
         hero: '白厄',
         weaponType: '双手重剑',
+        weaponKey: 'sword',
         sigId: 'w_phainon',
         sigName: '负世黎明大剑',
         color: '#e8be62',
         avatar: 'assets/v2/ui_avatar_phainon.png',
+        chibiBase: 'assets/v2/chibi/phainon_base.png',
         portraitHd: 'assets/classes/class_phainon_hd.png',
         portraitPx: 'assets/classes/class_phainon_pixel.png',
-        desc: '攻守均衡的近战主力，挥舞双手重剑大开大合，擅长破甲、挑空与金色黎明重劈。',
+        desc: '攻守均衡的近战主力，仅限装备剑类武器。挥舞重剑大开大合，擅长破甲、挑空与金色黎明重劈。',
         demoCaption: '【极境传承演示 · 终极觉醒姿态】白发剑士高举巨剑引落金色黎明，一剑劈碎整条黑潮防线。',
         skills: [
           { key: 'atk', label: '普攻', name: '重剑连斩', icon: 'assets/v2/ui_btn_atk.png' },
@@ -49,13 +67,15 @@
         name: '冥镰使',
         hero: '遐蝶',
         weaponType: '幽冥巨镰',
+        weaponKey: 'scythe',
         sigId: 'w_castorice',
         sigName: '幽冥龙息巨镰',
         color: '#c28cff',
         avatar: 'assets/v2/ui_avatar_castorice.png',
+        chibiBase: 'assets/v2/chibi/castorice_base.png',
         portraitHd: 'assets/classes/class_castorice_hd.jpg',
         portraitPx: 'assets/classes/class_castorice_pixel.jpg',
-        desc: '挥舞幽冥巨镰大范围收割黑潮，第 3 击附带微弱吸魂回血，并可唤出骸骨巨龙倾泻冥火。',
+        desc: '挥舞幽冥巨镰大范围收割黑潮，仅限装备镰刀类武器。第 3 击附带吸魂回血，并可唤出骸骨巨龙倾泻冥火。',
         demoCaption: '【极境传承演示 · 终极觉醒姿态】幽冥花海中紫发少女挥动巨镰，背后骸骨巨龙振翅咆哮，紫黑冥火收割黑潮。',
         skills: [
           { key: 'atk', label: '普攻', name: '冥镰连斩', icon: 'assets/v2/ui_cas_atk.png' },
@@ -78,49 +98,49 @@
       { id: 'arm_butterfly', name: '【粉】冥蝶轻纱袍', rarity: 4.5, def: 16, maxHp: 85, crit: 0.12, slot: 'armor', desc: '幽冥花海中凝就的紫白轻纱，锋芒毕露。' }
     ],
 
-    /* 城镇：奥赫玛平安街市 */
+    /* 城镇：奥赫玛平安街市（移除秦什长，改为物资回收处，每座建筑独立对应头像！） */
     town: {
       id: 'okhema_town',
       name: '奥赫玛平安街市',
       sub: '安全主城 · 晨昏霞光广场',
-      width: 1460,
+      width: 1660,
       spawnX: 190,
-      portalX: 1350,
+      portalX: 1380,
       npcs: [
         {
           id: 'anvil', name: '奥赫玛铁匠', title: '锻造与强化',
-          x: 340, color: '#ffad54', icon: '⚒', portrait: 'por_phainon',
-          line: '把武器放上铁砧吧！+10 以内稳得很，+10 以上……嘿嘿，记得备好【强化保护符】再砸！',
+          x: 340, color: '#ffad54', icon: '⚒', portrait: 'por_forge',
+          line: '把武器放上铁砧吧！强化不会改动你的穿戴装备，+10 以上记得先备好【强化保护符】再砸！',
           actionLabel: '打开铁砧强化', action: 'anvil'
         },
         {
-          id: 'shop', name: '奇美拉摊主', title: '药水与杂货',
-          x: 560, color: '#78f0c0', icon: '🛒', portrait: 'por_cyrene',
-          line: '蜜麦疲劳药、强化保护符、深渊挑战券全在这儿！副本里自带 3 次止血红药，放心去闯♪',
+          id: 'shop', name: '奇美拉摊主', title: '杂货与补给',
+          x: 560, color: '#78f0c0', icon: '🛒', portrait: 'por_shop',
+          line: '蜜麦疲劳药、强化保护符、深渊挑战券全在这儿！副本自带 3 次止血红药，安心出发吧♪',
           actionLabel: '打开奇美拉杂货摊', action: 'shop'
         },
         {
           id: 'gacha', name: '神兵祭坛', title: '逐火神兵祈愿',
-          x: 785, color: '#ffd97a', icon: '✦', portrait: 'por_phainon',
-          line: '三百金币一抽，三千十连！专属武器基础概率 1%，八十抽保底出金！抽到专武即可解锁【奥义】冷却循环！',
+          x: 785, color: '#ffd97a', icon: '✦', portrait: 'por_altar',
+          line: '星穹祭坛静静悬浮着逐火辉光。三百金币一抽，三千十连；专武基础概率 1%，八十抽必出金，装备本职专武即可解锁奥义循环。',
           actionLabel: '开启星穹祈愿', action: 'gacha_scene'
         },
         {
           id: 'auction', name: '迷迷拍卖使', title: '跨城拍卖行',
-          x: 1005, color: '#ffaad4', icon: '⚖', portrait: 'por_cyrene',
-          line: '迷~ 刷图爆出的【黎明秘银】和【封装粉装】直接挂这里明码标价，拒当二道贩子霍克冤大头！',
+          x: 1005, color: '#ffaad4', icon: '⚖', portrait: 'por_mimi',
+          line: '迷~ 刷图爆出的【黎明秘银】和【封装粉装】直接挂这里明码标价，童叟无欺哦！',
           actionLabel: '打开迷迷拍卖行', action: 'auction'
         },
         {
-          id: 'qin', name: '秦什长', title: '出征 · 论坛 · 行囊',
-          x: 1185, color: '#7df0ff', icon: '🛡', portrait: 'por_phainon',
-          line: '通关任意完整副本均赏 6000 金币！想看梦叶论坛手绘帖子、换装或挑战更难副本，找我或走右侧光门！',
-          actionLabel: '选择出征副本', action: 'dungeons'
+          id: 'recycle', name: '物资回收处', title: '旧物折算与收购',
+          x: 1195, color: '#9ee0b8', icon: '♻', portrait: 'por_recycle',
+          line: '有多余的低阶装备、护具或黑潮材料？交给我按奥赫玛市价折算成金币吧。穿戴中与已锁定的物品绝对安全，不会误收。',
+          actionLabel: '打开物资回收处', action: 'recycle'
         }
       ]
     },
 
-    /* 3 个完整多房间副本（均通关奖 6000 金币，不限重复挑战） */
+    /* 3 个完整多房间副本 + 新手试炼（每房右侧留足 255px 安全区，传送门绝不被右侧按键遮挡！） */
     dungeons: {
       tutorial_forest: {
         id: 'tutorial_forest',
@@ -132,8 +152,8 @@
         rooms: [
           {
             id: 1, title: '哀丽秘榭外围密林 · 1/2 间',
-            quest: '滑动/按键移动，连击击退黑潮巡逻兵',
-            width: 1420, portalX: 1320,
+            quest: '移动并连击击退黑潮巡逻兵',
+            width: 1640, portalX: 1365,
             platforms: [{ x: 520, y: 222, w: 120, kind: 'log' }],
             props: [
               { x: 110, kind: 'tree', s: 0.96 },
@@ -148,7 +168,7 @@
           {
             id: 2, title: '哀丽秘榭外围密林 · 2/2 间',
             quest: '跳跃躲避法球与震波，击败密林首领',
-            width: 1560, portalX: 1460, isBossRoom: true,
+            width: 1780, portalX: 1500, isBossRoom: true,
             platforms: [{ x: 460, y: 218, w: 136, kind: 'stone' }, { x: 940, y: 218, w: 136, kind: 'stone' }],
             props: [
               { x: 130, kind: 'tree', s: 1.0 },
@@ -173,7 +193,7 @@
           {
             id: 1, title: '哀丽秘榭外围密林 · 1/3 间',
             quest: '击退黑潮巡逻兵，开启翡翠光门',
-            width: 1580, portalX: 1475,
+            width: 1800, portalX: 1525,
             platforms: [{ x: 520, y: 224, w: 120, kind: 'log' }, { x: 960, y: 210, w: 136, kind: 'stone' }],
             props: [{ x: 110, kind: 'tree', s: 1.0 }, { x: 260, kind: 'lantern', s: 0.9 }, { x: 480, kind: 'pillar', s: 0.85 }, { x: 760, kind: 'tree', s: 0.92 }, { x: 1090, kind: 'pillar', s: 0.95 }, { x: 1280, kind: 'tree', s: 1.06 }],
             waves: [
@@ -184,18 +204,18 @@
           {
             id: 2, title: '哀丽秘榭外围密林 · 2/3 间',
             quest: '利用台阶与跳跃规避法球，清剿残敌',
-            width: 1760, portalX: 1650,
+            width: 1980, portalX: 1705,
             platforms: [{ x: 380, y: 222, w: 136, kind: 'stone' }, { x: 780, y: 196, w: 122, kind: 'log' }, { x: 1180, y: 220, w: 136, kind: 'stone' }],
             props: [{ x: 160, kind: 'tree', s: 0.96 }, { x: 310, kind: 'pillar', s: 0.92 }, { x: 620, kind: 'tree', s: 1.08 }, { x: 890, kind: 'lantern', s: 0.92 }, { x: 1140, kind: 'tree', s: 0.9 }, { x: 1410, kind: 'pillar', s: 1.0 }],
             waves: [
               { triggerX: 240, mobs: [{ type: 'rush', x: 620 }, { type: 'caster', x: 820 }, { type: 'rush', x: 730 }] },
-              { triggerX: 880, mobs: [{ type: 'rush', x: 1260 }, { type: 'rush', x: 1380 }, { type: 'caster', x: 1500 }] }
+              { triggerX: 880, mobs: [{ type: 'rush', x: 1260 }, { type: 'rush', x: 1380 }, { type: 'caster', x: 1470 }] }
             ]
           },
           {
             id: 3, title: '哀丽秘榭外围密林 · 3/3 间',
             quest: '破除霸体并击败【裂甲黑潮重甲兵】！',
-            width: 1640, portalX: 1540, isBossRoom: true,
+            width: 1860, portalX: 1585, isBossRoom: true,
             platforms: [{ x: 540, y: 218, w: 136, kind: 'stone' }, { x: 1020, y: 218, w: 136, kind: 'stone' }],
             props: [{ x: 120, kind: 'tree', s: 1.05 }, { x: 340, kind: 'pillar', s: 0.96 }, { x: 640, kind: 'lantern', s: 0.9 }, { x: 820, kind: 'tree', s: 0.95 }, { x: 1190, kind: 'pillar', s: 1.05 }, { x: 1460, kind: 'tree', s: 1.0 }],
             waves: [
@@ -215,7 +235,7 @@
           {
             id: 1, title: '奥赫玛前线废墟 · 1/3 间',
             quest: '突破前哨黑潮防线',
-            width: 1620, portalX: 1510,
+            width: 1840, portalX: 1565,
             platforms: [{ x: 480, y: 220, w: 136, kind: 'stone' }, { x: 980, y: 204, w: 136, kind: 'stone' }],
             props: [{ x: 180, kind: 'pillar', s: 1.05 }, { x: 720, kind: 'pillar', s: 0.95 }, { x: 1280, kind: 'pillar', s: 1.1 }],
             waves: [
@@ -225,7 +245,7 @@
           {
             id: 2, title: '奥赫玛前线废墟 · 2/3 间',
             quest: '击溃废墟法师阵地',
-            width: 1700, portalX: 1590,
+            width: 1920, portalX: 1645,
             platforms: [{ x: 420, y: 218, w: 136, kind: 'stone' }, { x: 840, y: 198, w: 136, kind: 'stone' }, { x: 1220, y: 218, w: 136, kind: 'stone' }],
             props: [{ x: 240, kind: 'pillar', s: 1.0 }, { x: 680, kind: 'pillar', s: 1.1 }, { x: 1120, kind: 'pillar', s: 0.95 }],
             waves: [
@@ -235,7 +255,7 @@
           {
             id: 3, title: '奥赫玛前线废墟 · 3/3 间',
             quest: '击败【前线黑潮百夫长】！',
-            width: 1620, portalX: 1520, isBossRoom: true,
+            width: 1840, portalX: 1565, isBossRoom: true,
             platforms: [{ x: 500, y: 218, w: 136, kind: 'stone' }, { x: 1000, y: 218, w: 136, kind: 'stone' }],
             props: [{ x: 200, kind: 'pillar', s: 1.1 }, { x: 760, kind: 'pillar', s: 1.0 }, { x: 1340, kind: 'pillar', s: 1.1 }],
             waves: [
@@ -255,7 +275,7 @@
           {
             id: 1, title: '黑潮裂隙 · 1/2 间',
             quest: '肃清裂隙守卫，直面深渊守护者',
-            width: 1540, portalX: 1430,
+            width: 1760, portalX: 1485,
             platforms: [{ x: 520, y: 218, w: 136, kind: 'stone' }, { x: 920, y: 218, w: 136, kind: 'stone' }],
             props: [{ x: 160, kind: 'pillar', s: 1.05 }, { x: 760, kind: 'pillar', s: 1.0 }, { x: 1280, kind: 'pillar', s: 1.1 }],
             waves: [
@@ -265,7 +285,7 @@
           {
             id: 2, title: '黑潮裂隙 · 2/2 间',
             quest: '斩杀【深渊裂甲领主】夺取粉光秘银！',
-            width: 1600, portalX: 1490, isBossRoom: true,
+            width: 1820, portalX: 1545, isBossRoom: true,
             platforms: [{ x: 460, y: 218, w: 136, kind: 'stone' }, { x: 980, y: 218, w: 136, kind: 'stone' }],
             props: [{ x: 160, kind: 'pillar', s: 1.1 }, { x: 780, kind: 'pillar', s: 0.95 }, { x: 1360, kind: 'pillar', s: 1.1 }],
             waves: [

@@ -1,4 +1,4 @@
-/* 《翁法罗斯战记 V2.2》轻量素材加载器：双职业精灵、骨龙、三副本视差、剧情图与青铜 UI */
+/* 《翁法罗斯战记 V2.3》轻量素材加载器：双职业Q版精灵、骨龙、三副本视差、城镇新摊位与专属头像、Q版旅人 */
 (function () {
   'use strict';
   var VG = (window.VG = window.VG || {});
@@ -11,12 +11,12 @@
   });
 
   var SHEET_META = {
-    hero_move:  { url: 'assets/v2/hero_move.png',  cw: 136, ch: 112, count: 6, footPad: 6 },
+    hero_move:  { url: 'assets/v2/hero_move.png',  cw: 136, ch: 118, count: 6, footPad: 6 },
     hero_atk:   { url: 'assets/v2/hero_atk.png',   cw: 164, ch: 128, count: 6, footPad: 6 },
-    hero_hit:   { url: 'assets/v2/hero_hit.png',   cw: 136, ch: 112, count: 4, footPad: 6 },
-    cas_move:   { url: 'assets/v2/cas_move.png',   cw: 136, ch: 112, count: 6, footPad: 6 },
+    hero_hit:   { url: 'assets/v2/hero_hit.png',   cw: 136, ch: 118, count: 4, footPad: 6 },
+    cas_move:   { url: 'assets/v2/cas_move.png',   cw: 136, ch: 118, count: 6, footPad: 6 },
     cas_atk:    { url: 'assets/v2/cas_atk.png',    cw: 164, ch: 128, count: 6, footPad: 6 },
-    cas_hit:    { url: 'assets/v2/cas_hit.png',    cw: 136, ch: 112, count: 4, footPad: 6 },
+    cas_hit:    { url: 'assets/v2/cas_hit.png',    cw: 136, ch: 118, count: 4, footPad: 6 },
     mob_rush:   { url: 'assets/v2/mob_rush.png',   cw: 120, ch: 96,  count: 4, footPad: 5 },
     mob_caster: { url: 'assets/v2/mob_caster.png', cw: 128, ch: 104, count: 4, footPad: 8 },
     mob_elite:  { url: 'assets/v2/mob_elite.png',  cw: 168, ch: 136, count: 4, footPad: 6 }
@@ -35,30 +35,46 @@
     { key: 'prop_pillar',      url: 'assets/v2/prop_pillar.png' },
     { key: 'prop_lantern',     url: 'assets/v2/prop_lantern.png' },
     { key: 'cas_dragon',       url: 'assets/v2/cas_dragon.png' },
+    // 奥赫玛 5 大统一画风功能摊位（秦什长已替换为物资回收处）
     { key: 'town_forge',       url: 'assets/v2/town_forge.png' },
     { key: 'town_shop',        url: 'assets/v2/town_shop.png' },
     { key: 'town_altar',       url: 'assets/v2/town_altar.png' },
     { key: 'town_mimi',        url: 'assets/v2/town_mimi.png' },
-    { key: 'town_qin',         url: 'assets/v2/town_qin.png' },
-    // 复用已有剧情美术（0 额外体积）
+    { key: 'town_recycle',     url: 'assets/v2/town_recycle.png' },
+    // 5 张独立 NPC 对话立绘头像
+    { key: 'por_forge',        url: 'assets/v2/por_forge.png' },
+    { key: 'por_shop',         url: 'assets/v2/por_shop.png' },
+    { key: 'por_altar',        url: 'assets/v2/por_altar.png' },
+    { key: 'por_mimi',         url: 'assets/v2/por_mimi.png' },
+    { key: 'por_recycle',      url: 'assets/v2/por_recycle.png' },
+    // Q 版初始旅人（男女各一，供建角与开场剧情舞台使用）
+    { key: 'traveler_male',    url: 'assets/v2/chibi/traveler_male.png' },
+    { key: 'traveler_female',  url: 'assets/v2/chibi/traveler_female.png' },
+    // 剧情与高清预览复用
     { key: 'bg_treehouse',     url: 'assets/generated/bg_treehouse.jpg' },
     { key: 'bg_ending',        url: 'assets/generated/ending_peaceful.jpg' },
     { key: 'cyrene_scared',    url: 'assets/generated/cyrene_forest_scared.png' },
     { key: 'por_cyrene',       url: 'assets/sprites/cyrene_portrait_happy.png' },
     { key: 'por_phainon',      url: 'assets/classes/class_phainon_hd.png' },
     { key: 'por_castorice',    url: 'assets/classes/class_castorice_hd.jpg' },
-    { key: 'travelers_pair',   url: 'assets/generated/player_travelers_pair.png' },
-    // 预加载双职业技能铸币图标，避免移动端切职/旋屏瞬间闪裂图
+    // 预加载双职业新古铜铸币技能图标与头像，杜绝切职/旋屏闪裂图
+    { key: 'ui_btn_atk',       url: 'assets/v2/ui_btn_atk.png' },
+    { key: 'ui_btn_dash',      url: 'assets/v2/ui_btn_dash.png' },
+    { key: 'ui_btn_jump',      url: 'assets/v2/ui_btn_jump.png' },
+    { key: 'ui_btn_slam',      url: 'assets/v2/ui_btn_slam.png' },
+    { key: 'ui_btn_wave',      url: 'assets/v2/ui_btn_wave.png' },
+    { key: 'ui_btn_ult',       url: 'assets/v2/ui_btn_ult.png' },
     { key: 'ui_cas_atk',       url: 'assets/v2/ui_cas_atk.png' },
     { key: 'ui_cas_dash',      url: 'assets/v2/ui_cas_dash.png' },
     { key: 'ui_cas_jump',      url: 'assets/v2/ui_cas_jump.png' },
     { key: 'ui_cas_s1',        url: 'assets/v2/ui_cas_s1.png' },
     { key: 'ui_cas_s2',        url: 'assets/v2/ui_cas_s2.png' },
     { key: 'ui_cas_ult',       url: 'assets/v2/ui_cas_ult.png' },
+    { key: 'ui_avatar_ph',     url: 'assets/v2/ui_avatar_phainon.png' },
     { key: 'ui_avatar_cas',    url: 'assets/v2/ui_avatar_castorice.png' }
   ];
 
-  var VER = '?v=2.2.0';
+  var VER = '?v=2.3.0';
 
   function loadImg(url) {
     return new Promise(function (resolve, reject) {
@@ -120,7 +136,8 @@
     ctx.translate(Math.round(x), Math.round(y));
     if (opt.rot) ctx.rotate(opt.rot);
     ctx.scale((facing < 0 ? -1 : 1) * sx, sy);
-    ctx.imageSmoothingEnabled = false;
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(src, idx * sh.cw, 0, sh.cw, sh.ch, -sh.cw * 0.5, -(sh.ch - fp), sh.cw, sh.ch);
     ctx.restore();
     return true;

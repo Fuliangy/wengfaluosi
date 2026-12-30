@@ -1,4 +1,4 @@
-/* 《翁法罗斯战记 V2.2》星穹祈愿祭坛（还原小说Ch.56流星抽卡演出 · 1%专武 · 80抽保底 · 跳过动画 · 立即装备） */
+/* 《翁法罗斯战记 V2.3》星穹祈愿祭坛（流星抽卡演出 · 1%专武 · 80抽保底 · 跳过动画 · 严格职业校验装备） */
 (function () {
   'use strict';
   var VG = (window.VG = window.VG || {});
@@ -60,10 +60,11 @@
           }
           newRef = s.weapons[chosen.id].refine;
         } else {
-          s.weapons[chosen.id] = {
-            id: chosen.id, classId: chosen.classId, name: chosen.name,
-            rarity: 5, atk: chosen.atk, plus: 0, refine: 1, theme: chosen.theme
-          };
+          s.weapons[chosen.id] = VG.v11.normalizeWeapon({
+            id: chosen.id, classId: chosen.classId, weaponType: chosen.weaponType,
+            allowedClasses: chosen.allowedClasses || [chosen.classId], isSignature: true,
+            name: chosen.name, rarity: 5, atk: chosen.atk, plus: 0, refine: 1, theme: chosen.theme
+          });
         }
         out.push({ id: chosen.id, name: chosen.name, rarity: 5, isDup: isDup, refine: newRef, classId: chosen.classId, coinsBack: 0 });
         continue;
@@ -73,7 +74,11 @@
         var w4 = D.pool4[Math.floor(Math.random() * D.pool4.length)];
         var dup4 = !!s.weapons[w4.id];
         if (!dup4) {
-          s.weapons[w4.id] = { id: w4.id, name: w4.name, rarity: 4, atk: 18, plus: 0, refine: 1 };
+          s.weapons[w4.id] = VG.v11.normalizeWeapon({
+            id: w4.id, name: w4.name, weaponType: w4.weaponType, classId: w4.classId,
+            allowedClasses: w4.allowedClasses || [w4.classId], isSignature: false,
+            rarity: 4, atk: w4.atk || 18, plus: 0, refine: 1
+          });
         } else {
           s.coins += (w4.coinsBack || 120);
         }
@@ -262,16 +267,28 @@
         var sub = r.coinsBack ? ('重复折算 +' + r.coinsBack + ' 金币') : (r.rarity >= 4 ? '可装备' : '');
         card.innerHTML = '<div class="gc-r">' + tag + '</div><div class="gc-n">' + r.name + '</div><div class="gc-s">' + sub + '</div>';
         if (r.rarity >= 4 && VG.v11.s.weapons[r.id]) {
+          var curCid = (VG.v2 && VG.v2.classId) || VG.v11.s.classId || 'phainon';
+          var chk = VG.v11.canEquipWeapon(r.id, curCid);
           var eq = document.createElement('button');
-          eq.className = 'myth-btn small ' + (r.rarity === 5 ? 'primary' : '');
-          eq.textContent = VG.v11.s.equippedId === r.id ? '已装备' : '立即装备';
-          eq.onclick = function () {
-            VG.v11.s.equippedId = r.id;
-            VG.v11.save();
-            VG.ui.toast('已装备：' + r.name + (r.rarity === 5 ? '（已解锁奥义冷却循环！）' : ''), 2400, 'jade');
-            if (GC.onEquipChange) GC.onEquipChange();
-            GC.syncUI();
-          };
+          if (!chk.ok) {
+            eq.className = 'myth-btn small ghost';
+            eq.disabled = true;
+            eq.textContent = '适用：' + chk.reqClassName;
+          } else if (VG.v11.s.equippedId === r.id) {
+            eq.className = 'myth-btn small ghost';
+            eq.disabled = true;
+            eq.textContent = '已装备';
+          } else {
+            eq.className = 'myth-btn small ' + (r.rarity === 5 ? 'primary' : '');
+            eq.textContent = '立即装备';
+            eq.onclick = function () {
+              var resEq = VG.v11.equipWeapon(r.id);
+              if (!resEq.ok) { VG.ui.toast(resEq.msg, 2200, 'pink'); return; }
+              VG.ui.toast(resEq.msg, 2400, 'jade');
+              if (GC.onEquipChange) GC.onEquipChange();
+              GC.syncUI();
+            };
+          }
           card.appendChild(eq);
         }
         grid.appendChild(card);

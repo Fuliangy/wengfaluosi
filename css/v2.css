@@ -207,7 +207,7 @@ html, body {
 }
 .myth-avatar-box img {
   width: 100%; height: 100%; display: block;
-  image-rendering: pixelated; object-fit: cover;
+  image-rendering: auto; object-fit: cover;
 }
 
 .myth-bars {
@@ -390,24 +390,35 @@ body.dlg-open .v2-controls * { pointer-events: none !important; }
 }
 
 .rocker-bar {
+  position: relative;
   pointer-events: auto;
-  width: clamp(146px, 24vw, 198px);
-  height: clamp(46px, 12.6vh, 62px);
-  background: linear-gradient(180deg, #1b433a 0%, #102a24 55%, #0c211c 100%);
+  width: clamp(148px, 24.5vw, 202px);
+  height: clamp(46px, 12.2vh, 58px);
+  background:
+    repeating-linear-gradient(90deg, rgba(200,168,106,0.08) 0 8px, transparent 8px 16px),
+    linear-gradient(180deg, #1b433a 0%, #102a24 55%, #0c211c 100%);
   border: 2.5px solid var(--bronze-lt);
   outline: 2px solid var(--ink);
   border-radius: 6px;
   box-shadow:
-    inset 0 2px 0 rgba(243,234,210,.24),
-    inset 0 -3px 0 rgba(0,0,0,.45),
-    0 5px 14px rgba(0,0,0,.55);
+    inset 0 2px 0 rgba(243,234,210,.28),
+    inset 0 -3px 0 rgba(0,0,0,.48),
+    inset 0 0 0 2px rgba(75,57,30,.55),
+    0 5px 14px rgba(0,0,0,.58);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 clamp(10px, 2.2vw, 18px);
+  padding: 0 clamp(12px, 2.2vw, 18px);
   touch-action: none;
   cursor: pointer;
 }
+.rocker-rivet {
+  position: absolute; width: 4px; height: 4px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #f2d98c, #6e5222);
+  pointer-events: none;
+}
+.rocker-rivet.tl { top: 4px; left: 4px; } .rocker-rivet.tr { top: 4px; right: 4px; }
+.rocker-rivet.bl { bottom: 4px; left: 4px; } .rocker-rivet.br { bottom: 4px; right: 4px; }
 .rocker-arrow {
   font-size: clamp(30px, 8vh, 42px);
   font-weight: 700;
@@ -439,17 +450,21 @@ body.dlg-open .v2-controls * { pointer-events: none !important; }
   transform: translateY(2px);
 }
 
-/* 药水按钮：方向条右上角，触控区域独立防误触 */
+/* 药水按钮：显著上移至移动条右上上方，保留 ≥16px 清晰空隙，触控判定零重叠防误触！ */
 .potion-chip {
   pointer-events: auto;
   position: absolute;
-  top: clamp(-24px, -5.6vh, -18px);
-  right: -8px;
-  width: clamp(34px, 8.6vh, 44px);
-  height: clamp(34px, 8.6vh, 44px);
-  border: 0;
-  background: transparent;
-  padding: 0;
+  top: auto;
+  bottom: calc(100% + 16px);
+  right: 4px;
+  width: clamp(38px, 9.2vh, 46px);
+  height: clamp(38px, 9.2vh, 46px);
+  border-radius: 50%;
+  border: 1.5px solid var(--bronze-lt);
+  outline: 1.5px solid var(--ink);
+  background: radial-gradient(circle at 38% 30%, #244038 0%, #0e201b 100%);
+  box-shadow: 0 3px 10px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,240,200,.24);
+  padding: 4px;
   cursor: pointer;
   touch-action: none;
 }
@@ -501,7 +516,7 @@ body.dlg-open .v2-controls * { pointer-events: none !important; }
 }
 .coin-btn img {
   width: 100%; height: 100%; display: block;
-  image-rendering: pixelated;
+  image-rendering: auto;
   filter: drop-shadow(0 4px 8px rgba(0,0,0,.62));
   pointer-events: none;
 }
@@ -542,44 +557,44 @@ body.dlg-open .v2-controls * { pointer-events: none !important; }
 .coin-btn.cd img { filter: brightness(0.65) saturate(0.55) drop-shadow(0 2px 4px rgba(0,0,0,.6)); }
 .coin-btn.held, .coin-btn:active { transform: scale(0.91); filter: brightness(1.14); }
 
-/* 精确弧形几何（严格对应参考图二相对位置与大小层级） */
+/* 精确弧形几何（对齐参考图二，普攻最大，其余 5 枚间距清晰匀称） */
 .coin-atk {
   right: 0; bottom: 0;
-  width: clamp(72px, 20vh, 100px);
-  height: clamp(72px, 20vh, 100px);
+  width: clamp(74px, 20.6vh, 102px);
+  height: clamp(74px, 20.6vh, 102px);
 }
 .coin-atk .coin-lbl { font-size: clamp(11px, 2.7vh, 14px); bottom: 1px; padding: 1px 8px; border-color: var(--bronze-hi); }
 
 .coin-dash {
-  right: clamp(78px, 21.5vh, 108px);
+  right: clamp(82px, 22.8vh, 114px);
   bottom: clamp(2px, 0.8vh, 6px);
   width: clamp(46px, 12.6vh, 64px);
   height: clamp(46px, 12.6vh, 64px);
 }
 .coin-jump {
   right: 0;
-  bottom: clamp(76px, 21.2vh, 106px);
-  width: clamp(48px, 13.2vh, 66px);
-  height: clamp(48px, 13.2vh, 66px);
+  bottom: clamp(82px, 22.8vh, 112px);
+  width: clamp(48px, 13vh, 66px);
+  height: clamp(48px, 13vh, 66px);
 }
 .coin-s1 {
-  right: clamp(76px, 20.6vh, 104px);
-  bottom: clamp(54px, 15.2vh, 76px);
+  right: clamp(80px, 22vh, 110px);
+  bottom: clamp(58px, 16.2vh, 80px);
   width: clamp(46px, 12.6vh, 64px);
   height: clamp(46px, 12.6vh, 64px);
 }
 .coin-s2 {
-  right: clamp(44px, 12.4vh, 62px);
-  bottom: clamp(92px, 25vh, 124px);
+  right: clamp(46px, 13vh, 66px);
+  bottom: clamp(98px, 26.8vh, 132px);
   width: clamp(46px, 12.6vh, 64px);
   height: clamp(46px, 12.6vh, 64px);
 }
 .coin-ult {
-  right: clamp(98px, 26.8vh, 134px);
-  bottom: clamp(102px, 27.6vh, 138px);
+  right: clamp(104px, 28.4vh, 140px);
+  bottom: clamp(108px, 29.2vh, 144px);
   width: clamp(50px, 13.6vh, 68px);
   height: clamp(50px, 13.6vh, 68px);
-  opacity: 0.72;
+  opacity: 0.78;
 }
 .coin-ult.ready {
   opacity: 1;
@@ -786,11 +801,119 @@ body.dlg-open .v2-controls * { pointer-events: none !important; }
 .v2-toast.pink { border-color: #d98ab2; color: #ffe6f2; }
 .v2-toast.jade { border-color: #70cfb0; color: #d8ffef; }
 
+/* ==================== V2.3 弹窗锁定防误关 / 防穿透 / 常驻通关兜底条 ==================== */
+.v2-modal-bg.locked .v2-modal-close { display: none; }
+.v2-modal-bg.guard .dlg-actions { pointer-events: none; opacity: 0.72; }
+
+.v2-clear-bar {
+  position: absolute;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 33;
+  display: none;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: rgba(12, 28, 22, 0.94);
+  border: 2px solid var(--bronze-hi);
+  outline: 1.5px solid var(--ink);
+  box-shadow: 0 8px 24px rgba(0,0,0,.78);
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.v2-clear-bar.on { display: flex; }
+.v2-clear-bar > span { font-size: 12px; font-weight: 700; color: var(--gold); margin-right: 2px; }
+
+/* ==================== V2.3 跨职业武器提示 / 物资回收处 ==================== */
+.bag-item.locked-cls { border-color: rgba(190, 92, 92, 0.55); background: rgba(28, 16, 18, 0.72); opacity: 0.9; }
+.bag-mismatch { display: block; font-style: normal; font-size: 9.5px; color: #ff9c9c; line-height: 1.3; margin-top: 2px; }
+.rc-wrap { display: flex; flex-direction: column; gap: 6px; }
+.rc-bulk {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  padding: 6px 10px; border-radius: 4px;
+  background: rgba(34, 46, 22, 0.75); border: 1px solid #96b858;
+  font-size: 11.5px; color: #e6f5c4;
+}
+.rc-acts { display: flex; gap: 4px; align-items: center; flex-shrink: 0; }
+.rc-prot { font-size: 10px; color: #9ab2a6; padding: 2px 5px; border: 1px dashed rgba(154,178,166,.4); border-radius: 3px; }
+
+/* ==================== V2.3 建角双 Q 版旅人 & 骰子按钮 & 紧凑底部剧情栏 ==================== */
+.v3-story.scene-mode {
+  align-items: flex-end;
+  justify-content: center;
+  background: transparent;
+  padding: 0 max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+}
+.v3-story.modal-mode { align-items: center; justify-content: center; background: rgba(6, 14, 12, 0.62); }
+
+.create-panel { width: min(96%, 680px); padding: 10px 14px; }
+.st-create-grid { display: grid; grid-template-columns: 1.1fr 1fr; gap: 12px; align-items: center; }
+.st-trav-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.st-trav-card {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 8px 6px 6px; border-radius: 6px; cursor: pointer;
+  border: 2px solid rgba(158,125,71,.48);
+  background: rgba(10, 22, 18, 0.85); color: var(--ivory);
+  transition: transform .14s ease, border-color .14s ease, box-shadow .14s ease;
+  overflow: hidden;
+}
+.st-trav-card img { position: relative; z-index: 1; height: clamp(92px, 31vh, 146px); width: auto; object-fit: contain; image-rendering: auto; transition: transform .14s ease; }
+.st-trav-card b { position: relative; z-index: 1; font-size: 12px; color: #dcd2bc; }
+.st-trav-glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 62%, rgba(240,202,114,0.3), transparent 70%); opacity: 0; transition: opacity .15s; }
+.st-trav-card.active {
+  border-color: var(--bronze-hi);
+  background: rgba(24, 46, 36, 0.94);
+  box-shadow: 0 0 14px rgba(230, 189, 96, 0.42);
+}
+.st-trav-card.active .st-trav-glow { opacity: 1; }
+.st-trav-card.active img { transform: scale(1.06); }
+.st-trav-card.active b { color: var(--bronze-hi); }
+
+.st-name-row { display: flex; gap: 6px; align-items: center; }
+.st-name-row .st-input { flex: 1 1 auto; min-width: 0; }
+.st-dice-btn {
+  width: 36px; height: 34px; border-radius: 4px; cursor: pointer;
+  border: 1.5px solid var(--bronze-lt); background: linear-gradient(180deg, #275245, #122d26);
+  font-size: 17px; line-height: 1; display: inline-flex; align-items: center; justify-content: center;
+  flex-shrink: 0;
+}
+.st-dice-btn:active { transform: scale(.92); }
+@media (max-width: 580px) { .st-create-grid { grid-template-columns: 1fr; } }
+
+/* 底部紧凑对话栏：严格控制在 25%~29% 视口高度，让昔涟全身与感叹号完全露出无遮挡！ */
+.st-bottom-dlg {
+  width: min(96%, 760px);
+  max-height: 29.5vh;
+  min-height: 76px;
+  padding: 7px 13px 8px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 4px;
+  background: linear-gradient(180deg, rgba(14, 34, 29, 0.93), rgba(8, 19, 16, 0.97));
+  border: 2px solid var(--bronze-lt); outline: 1.5px solid var(--ink);
+  border-radius: 6px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.72);
+}
+.st-bottom-dlg.with-por { flex-direction: row; align-items: center; gap: 10px; max-height: 31vh; }
+.st-cyrene-side { height: clamp(64px, 21vh, 88px); width: auto; border-radius: 5px; border: 1.5px solid var(--bronze-lt); flex-shrink: 0; }
+.st-dlg-col { flex: 1 1 auto; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.st-dlg-head { display: flex; align-items: center; justify-content: space-between; font-size: clamp(11px, 2.3vh, 13px); color: var(--bronze-hi); }
+.st-step { font-size: 9.5px; color: #a8c4b4; font-weight: 600; }
+.st-dlg-p { margin: 0; font-size: clamp(10.5px, 2.2vh, 12.5px); line-height: 1.4; color: var(--ivory); }
+.st-dlg-foot { display: flex; justify-content: flex-end; }
+.st-choice-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 2px; }
+.st-choice-row .myth-btn { padding: 6px 10px; font-size: clamp(10px, 2.1vh, 12px); }
+.cls-chibi { width: clamp(92px, 26vh, 140px); height: clamp(100px, 31vh, 152px); object-fit: contain; image-rendering: auto; flex-shrink: 0; filter: drop-shadow(0 6px 12px rgba(0,0,0,.5)); }
+.cls-card img { image-rendering: auto; }
+.gc-target img { image-rendering: auto; }
+
 /* 矮屏微调（667x375 / 844x390 / 915x412） */
 @media (max-height: 440px) {
   .myth-boss { width: clamp(160px, 34vw, 270px); }
   .myth-zone-plaque { max-width: 150px; padding: 3px 7px 3px 5px; }
-  .ctrl-right-arc { height: 162px; }
+  .ctrl-right-arc { height: 170px; }
+  .potion-chip { bottom: calc(100% + 14px); }
 }
 
 /* ==================== V2.2 奥义徽标 & 阵亡复活币 ==================== */
@@ -857,8 +980,9 @@ body.dlg-open .v2-controls * { pointer-events: none !important; }
 .bag-item.eq { border-color: var(--bronze-hi); background: rgba(32, 48, 36, 0.85); }
 .bag-item.r5 { border-color: #f0b84e; }
 .bag-item.r4 { border-color: #9e74d4; }
-.bag-item b { display: block; font-size: 12px; color: var(--ivory); }
-.bag-item span { display: block; font-size: 10px; color: #b9cab8; margin-top: 1px; }
+.bag-item > div > b { display: block; font-size: 12px; color: var(--ivory); }
+.bag-item > div > span { display: block; font-size: 10px; color: #b9cab8; margin-top: 1px; }
+.bag-item > div > span b { display: inline; font-size: inherit; color: var(--gold); }
 
 /* ==================== V2.2 开场剧情 / 建角 / 双职选择 / 树屋 ==================== */
 .v3-story {

@@ -4,56 +4,66 @@
   var VG = (window.VG = window.VG || {});
 
   VG.v11Data = {
-    version: '1.2.7',
-    versionName: '1.2.7 逐火地下城 · 奥赫玛前线',
+    version: '2.3.0',
+    versionName: '2.3.0 奥赫玛 · 逐火横版',
     updateNotes: [
-      '【竖屏掌机精修】专注竖屏无遮挡排版，手柄仅在战斗与自由漫步时于掌机黄金握持位出现，选职上屏同步预览高清极境立绘。',
-      '【全新角色步伐与打击手感】重做人物双腿迈步、落地沉重感与前冲斩；五职业实装「U→I」专属组合技与「K+J」空中下劈。',
-      '【专武解锁极境奥义】新增「🎒 装备与行囊」随时换装，装备对应职业五星专武后解锁满怒【O 键极境奥义】！',
-      '【多区域冒险与深渊爆装】包含可走动「奥赫玛平安街市（5 大交互 NPC）」、溪畔采集区（安娜 NPC）与 4 大多房间危险地下城。'
+      '【双职业Q版重制】白厄（负世剑士）与遐蝶（冥镰使）采用全新Q版造型与连贯战斗动作帧。',
+      '【严格职业武器适配】剑士仅限剑类、冥镰使仅限镰刀类；跨职业武器安全保留在行囊中。',
+      '【物资回收处】奥赫玛新增旧物回收商人，支持安全回收多余低阶装备与多余材料。',
+      '【通关结算防卡死】结算窗锁定防误触并附带常驻兜底出口，确保顺利返回奥赫玛。'
     ],
-    borderWarning: '您所在的区域暂不支持接引服务，请返回须弥、璃月、蒙德境内重试♪',
+    borderWarning: '前路雾气正浓，请先在奥赫玛周边历练一番吧♪',
 
-    /* 五大职业专武（5★） */
+    /* 五大职业专武（5★，明确武器类型/适用职业/奥义解锁效果） */
     sigWeapons: [
       {
-        id: 'w_phainon', classId: 'phainon', name: '负世黎明大剑', rarity: 5,
+        id: 'w_phainon', classId: 'phainon', allowedClasses: ['phainon'], weaponType: 'sword',
+        name: '负世黎明大剑', rarity: 5, isSignature: true,
+        ultEffect: '解锁【负世·黎明裁决】怒气冷却循环（10s）',
         atk: 26, theme: '#F5C451',
         fxDesc: '局内挥剑附带金色黎明剑弧，重击触发太阳碎芒。',
         lore: '白发剑士高举巨剑引落黎明时的记忆凝形。'
       },
       {
-        id: 'w_hyacine', classId: 'hyacine', name: '晨昏虹光杖', rarity: 5,
+        id: 'w_hyacine', classId: 'hyacine', allowedClasses: ['hyacine'], weaponType: 'staff',
+        name: '晨昏虹光杖', rarity: 5, isSignature: true,
+        ultEffect: '预留：晨昏医师专武',
         atk: 24, theme: '#F48FB1',
-        fxDesc: '局内施放治疗或虹光骤雨时，身畔浮现圆肚皮小飞马「小伊卡」虚影！',
-        lore: '七彩光雨落在残破战场，连最疲惫的文书也忍不住多看两眼。'
+        fxDesc: '施放治疗时身畔浮现柔和粉金虹光。',
+        lore: '七彩光雨落在残破战场，令旅人精神一振。'
       },
       {
-        id: 'w_anaxa', classId: 'anaxa', name: '理性星轨魔导铳', rarity: 5,
+        id: 'w_anaxa', classId: 'anaxa', allowedClasses: ['anaxa'], weaponType: 'gun',
+        name: '理性星轨魔导铳', rarity: 5, isSignature: true,
+        ultEffect: '预留：理性术士专武',
         atk: 25, theme: '#4DD0E1',
-        fxDesc: '弹射魔导阵附带青蓝星轨解析环，破防暴击光效增强。',
-        lore: '须弥学者梦寐以求的魔导杰作，弹道精确到毫厘。'
+        fxDesc: '魔导弹道附带青蓝星轨解析环。',
+        lore: '精密构筑的炼金魔导杰作，弹道精确到毫厘。'
       },
       {
-        id: 'w_tribbie', classId: 'tribbie', name: '百界星辉门铃', rarity: 5,
+        id: 'w_tribbie', classId: 'tribbie', allowedClasses: ['tribbie'], weaponType: 'chime',
+        name: '百界星辉门铃', rarity: 5, isSignature: true,
+        ultEffect: '预留：门径祭司专武',
         atk: 24, theme: '#FF7043',
-        fxDesc: '百界折跃与门扉星火附带红金星门涟漪，移速光环强化。',
+        fxDesc: '施法附带红金星门涟漪。',
         lore: '摇动间似有百座门扉齐鸣，星火自天穹倾泻。'
       },
       {
-        id: 'w_castorice', classId: 'castorice', name: '幽冥龙息巨镰', rarity: 5,
+        id: 'w_castorice', classId: 'castorice', allowedClasses: ['castorice'], weaponType: 'scythe',
+        name: '幽冥龙息巨镰', rarity: 5, isSignature: true,
+        ultEffect: '解锁【骸骨龙息·冥花葬】怒气冷却循环（10s）',
         atk: 27, theme: '#B388FF',
-        fxDesc: '释放技能时唤出紫黑冥花与骸骨龙翼虚影，挥镰拖曳幽冥残光。',
-        lore: '连某位高天看守都在云崖上反复看了两遍的端庄（划掉）死境巨镰。'
+        fxDesc: '唤出紫黑冥花与骸骨巨龙咆哮，挥镰拖曳幽冥残光。',
+        lore: '幽冥花海与骨龙吐息凝成的死境巨镰。'
       }
     ],
 
-    /* 4★ / 3★ 祈愿陪跑池（含蒙德破铁镐名梗） */
+    /* 4★ / 3★ 祈愿陪跑池（完整标注职业武器分类） */
     pool4: [
-      { id: 'w4_dawn', name: '奥赫玛精钢重剑', rarity: 4, coinsBack: 120 },
-      { id: 'w4_staff', name: '晨露微光木杖', rarity: 4, coinsBack: 120 },
-      { id: 'w4_gun', name: '教令院黄铜魔铳', rarity: 4, coinsBack: 120 },
-      { id: 'w4_scythe', name: '冥河铁骨镰', rarity: 4, coinsBack: 120 }
+      { id: 'w4_dawn', name: '奥赫玛精钢重剑', rarity: 4, weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, atk: 18, coinsBack: 120 },
+      { id: 'w4_staff', name: '晨露微光木杖', rarity: 4, weaponType: 'staff', classId: 'hyacine', allowedClasses: ['hyacine'], isSignature: false, atk: 17, coinsBack: 120 },
+      { id: 'w4_gun', name: '黄铜炼金魔铳', rarity: 4, weaponType: 'gun', classId: 'anaxa', allowedClasses: ['anaxa'], isSignature: false, atk: 18, coinsBack: 120 },
+      { id: 'w4_scythe', name: '冥河铁骨镰', rarity: 4, weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, atk: 19, coinsBack: 120 }
     ],
     pool3: [
       { id: 'w3_pick', name: '破铁镐', rarity: 3, coinsBack: 35 },
@@ -70,13 +80,13 @@
       { id: 'blacktide_shard', name: '黑潮晶屑 ×5', icon: '💎', price: 220, qty: 5, matId: 'blacktide_shard', desc: '奥赫玛铁砧强化必备耗材，平民刷图大宗产出。' }
     ],
 
-    /* 封装粉装库（未解封可挂拍卖行高价变现，解封穿戴即滴血绑定） */
+    /* 封装粉装库（未解封可挂拍卖行高价变现，解封后严格受职业武器类型限制） */
     pinkWeapons: [
-      { id: 'wp_dawn_greatsword', name: '【粉】裂地黎明重剑', atk: 21, rarity: 4.5, theme: '#ff94c8' },
-      { id: 'wp_rainbow_rod', name: '【粉】晨露虹彩法杖', atk: 20, rarity: 4.5, theme: '#ff94c8' },
-      { id: 'wp_star_rifle', name: '【粉】星轨炼金魔铳', atk: 21, rarity: 4.5, theme: '#ff94c8' },
-      { id: 'wp_gate_chime', name: '【粉】百界星辉铃', atk: 20, rarity: 4.5, theme: '#ff94c8' },
-      { id: 'wp_nether_scythe', name: '【粉】幽冥骨纹巨镰', atk: 22, rarity: 4.5, theme: '#ff94c8' }
+      { id: 'wp_dawn_greatsword', name: '【粉】裂地黎明重剑', weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, atk: 21, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_rainbow_rod', name: '【粉】晨露虹彩法杖', weaponType: 'staff', classId: 'hyacine', allowedClasses: ['hyacine'], isSignature: false, atk: 20, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_star_rifle', name: '【粉】星轨炼金魔铳', weaponType: 'gun', classId: 'anaxa', allowedClasses: ['anaxa'], isSignature: false, atk: 21, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_gate_chime', name: '【粉】百界星辉铃', weaponType: 'chime', classId: 'tribbie', allowedClasses: ['tribbie'], isSignature: false, atk: 20, rarity: 4.5, theme: '#ff94c8' },
+      { id: 'wp_nether_scythe', name: '【粉】幽冥骨纹巨镰', weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, atk: 22, rarity: 4.5, theme: '#ff94c8' }
     ],
 
     /* 世界地图：平安地区 × 危险地下城（多房间） */
@@ -91,7 +101,7 @@
         bg: 'okhema',
         fatigueCost: 0,
         photoCost: 0,
-        desc: '【零消耗平安主城】自由漫步夕阳大理石广场，走近奥赫玛铁匠、奇美拉摊主、迷迷拍卖使者、神兵祭坛与秦什长按【J】直接交互！',
+        desc: '【零消耗平安主城】自由漫步夕阳大理石广场，走近奥赫玛铁匠、奇美拉摊主、神兵祭坛、迷迷拍卖使与物资回收处直接交互！',
         rewards: '零消耗休整 · 广场 NPC 交互 · 右侧直通地下城'
       },
       {
@@ -144,7 +154,7 @@
         bossBg: 'abyss',
         fatigueCost: 20,
         photoCost: 14,
-        desc: '【2 房间团本】老秦千岩军阵同款！清完外围卫队后踏入深渊祭坛，与 3 名 AI 队友协同斩杀【裂甲重甲斧首领】！',
+        desc: '【2 房间团本】清完外围卫队后踏入深渊祭坛，与 3 名守备队友协同斩杀【裂甲重甲斧首领】！',
         rewards: '1050~1350 金币 + 14 晶屑 + 高概率粉矿/封装粉装'
       },
       {
@@ -181,7 +191,7 @@
         body: '诚心请教诸位：方才初次十连，侥幸出了两柄【晨昏虹光杖】，不知直接叠炼至专精二稳妥，还是留作备用更佳？',
         likes: 412,
         replies: [
-          { author: '层岩矿工老周', text: '？？？看这工整小楷还以为是个老实人，点进来直接捅我两刀？！' },
+          { author: '石场采矿旅人', text: '？？？看这工整小楷还以为是个老实人，点进来直接捅我两刀？！' },
           { author: '某位路过金发旅人', text: '……千分之七十连双金还问留不留备用？来人，叉出去祭奥赫玛铁砧！' }
         ]
       },
@@ -210,14 +220,14 @@
         ]
       },
       {
-        id: 'p_laoqin',
-        author: '城郊演武老卒',
-        region: '璃月',
+        id: 'p_okhema_guard',
+        author: '前线守备队长',
+        region: '奥赫玛',
         time: '2 时辰前',
-        body: '黑潮重甲头目别一窝蜂乱撞！盯住它下沉的右肩，二段劈前喊「换防」让前排吃刀，「补盾」跟上，远程盯抬手打断黑雾，稳过！',
+        body: '黑潮重甲头目别一窝蜂乱撞！盯住它下沉的右肩，二段劈前记得拉开身位或跃起躲避地面震波，等它硬直再集火破甲！',
         likes: 198,
         replies: [
-          { author: '陈三', text: '秦什长威武！照这口令我们茶棚四人一次就过了！' }
+          { author: '城墙值守旅人', text: '照这法子打稳多了！刚才用幽冥花海减速后再闪避，轻松无伤过。' }
         ]
       },
       {
@@ -239,7 +249,7 @@
       { name: '月海亭夜班文书', cls: '晨昏医师', score: 9420, tag: '璃月总务司' },
       { name: '荒崖匿名客', cls: '冥镰使', score: 9180, tag: '独行' },
       { name: '西风第三小队', cls: '门径祭司', score: 8640, tag: '西风骑士团' },
-      { name: '陈三', cls: '负世剑士', score: 7820, tag: '层岩茶棚会' },
+      { name: '晨昏守望者', cls: '负世剑士', score: 7820, tag: '逐火旅人会' },
       { name: '安娜', cls: '晨昏医师', score: 7150, tag: '蒙德互助坊' }
     ],
 
@@ -266,9 +276,9 @@
       },
       {
         id: 'chensan_laozhou',
-        title: '陈三与老周的茶棚演兵',
-        text: '层岩芦席茶棚里热火朝天，陈三和老周刚跟着秦什长打穿黑潮重甲头目，热情塞给你一瓶熬好的【止血红药】，顺带帮你晒足了叶片日光！',
-        delta: { potions: 1, photo: 25, fatigue: 20 }
+        title: '街角旅人的补给互助',
+        text: '石棚下热火朝天，几名刚打穿黑潮重甲头目的旅人热情塞给你一包干粮与黑潮晶屑，顺带提醒你多晒晒叶片日光！',
+        delta: { shards: 2, photo: 25, fatigue: 20 }
       }
     ]
   };

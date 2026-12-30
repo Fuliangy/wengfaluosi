@@ -4,17 +4,18 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="theme-color" content="#0b1f1a">
+<meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="format-detection" content="telephone=no">
-<meta name="description" content="《翁法罗斯战记 2.2》手机横屏优先 · 双职业纯2D横版动作RPG · 梦叶论坛 · 星穹祈愿">
+<meta name="description" content="《翁法罗斯战记 2.3》手机横屏优先 · Q版双职业横版动作RPG · 梦叶论坛 · 星穹祈愿 · 物资回收">
 <title>翁法罗斯战记 · 逐火横版</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='16' r='15' fill='%230c221d' stroke='%23b69358' stroke-width='2'/%3E%3Cpath d='M16 5c6 5 10 11 10 17-3 3-7 5-10 5s-7-2-10-5c0-6 4-12 10-17z' fill='%234ea486'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="css/v11.css?v=2.2.0">
-<link rel="stylesheet" href="css/v2.css?v=2.2.0">
+<link rel="stylesheet" href="css/v11.css?v=2.3.0">
+<link rel="stylesheet" href="css/v2.css?v=2.3.0">
 </head>
 <body>
-<!-- 竖屏打开时的简洁封面引导（点击后尝试全屏锁横屏，失败则自动 CSS 90° 模拟横屏） -->
+<!-- 竖屏打开时的简洁封面引导 -->
 <div id="v2PortraitGate" class="v2-gate">
   <div class="gate-crest">
     <svg viewBox="0 0 72 72" width="68" height="68" aria-hidden="true">
@@ -31,7 +32,7 @@
   <button id="btnManualHint" class="myth-btn ghost small" type="button">仅横屏游玩 · 自动锁屏失败可手动旋转</button>
 </div>
 
-<!-- 游戏主容器（CSS 90° 模拟横屏时旋转整个 #v2App，含画布、HUD、按键、弹窗、祈愿、剧情、论坛） -->
+<!-- 游戏主容器（CSS 90° 模拟横屏时旋转整个 #v2App） -->
 <div id="v2App">
   <div id="v2Viewport">
     <canvas id="v2Canvas" width="640" height="360"></canvas>
@@ -39,15 +40,14 @@
     <div id="v2Overlay">
       <!-- 战斗 / 城镇 HUD -->
       <div class="v2-hud" id="v2Hud">
-        <!-- 左上角：古典青铜头像框 + 职业名/等级 + 血/怒条 + 月桂饰枝 -->
         <div class="myth-hud-tl">
           <div class="myth-avatar-box">
-            <img id="hudAvatar" src="assets/v2/ui_avatar_phainon.png?v=2.2.0" alt="负世剑士">
+            <img id="hudAvatar" src="assets/v2/ui_avatar_phainon.png?v=2.3.0" alt="负世剑士">
           </div>
           <div class="myth-bars">
             <div class="myth-name-row">
               <b id="hudClassName">负世剑士</b>
-              <span id="hudPlayerTag">Lv.1</span>
+              <span id="hudPlayerTag">旅人</span>
             </div>
             <div class="myth-bar hp"><i id="hudHpBar" style="width:100%"></i><em id="hudHpTxt">170/170</em></div>
             <div class="myth-bar rage" id="hudRageWrap"><i id="hudRageBar" style="width:0%"></i><em id="hudRageTxt">0%</em></div>
@@ -58,9 +58,8 @@
           </svg>
         </div>
 
-        <!-- 顶部中央：黑潮侵蚀精英/Boss 专属血条 + 霸体金条 -->
         <div class="myth-boss" id="hudBoss">
-          <img class="boss-crest" src="assets/v2/ui_boss_crest.png?v=2.2.0" alt="">
+          <img class="boss-crest" src="assets/v2/ui_boss_crest.png?v=2.3.0" alt="">
           <div class="boss-track">
             <div class="boss-head">
               <b id="hudBossName">裂甲黑潮重甲兵</b>
@@ -71,7 +70,6 @@
           </div>
         </div>
 
-        <!-- 右上角：古铜铭牌（地图名 + 房间进度）+ 暂停圆形铸币按钮 -->
         <div class="myth-hud-tr">
           <div class="myth-zone-plaque">
             <svg viewBox="0 0 18 18" class="plaque-laurel" aria-hidden="true">
@@ -85,54 +83,54 @@
           </button>
         </div>
 
-        <!-- 连击 COMBO -->
         <div class="myth-combo" id="hudCombo">
           <b id="hudComboNum">2 HIT!</b>
           <span>连击</span>
         </div>
 
-        <!-- ======================== 触控操作层（键盘模式自动隐藏） ======================== -->
+        <!-- 触控操作层 -->
         <div class="v2-controls" id="v2Controls">
-          <!-- 左手区：一体式复古石刻青铜横移控制条 + 右上角独立药水瓶（每整本限3次） -->
           <div class="ctrl-left-wrap">
-            <div class="rocker-bar" id="rockerBar" role="group" aria-label="左右移动控制">
-              <span class="rocker-arrow left" id="rockerL">‹</span>
-              <img class="rocker-emblem" id="rockerEmblem" src="assets/v2/ui_laurel_emblem.png?v=2.2.0" alt="">
-              <span class="rocker-arrow right" id="rockerR">›</span>
-            </div>
+            <!-- 药水按钮显著上移，与移动条保持清晰空隙，触控判定零重叠！ -->
             <button class="potion-chip" id="btnPotion" type="button" aria-label="饮用止血红药（每副本限3次）">
-              <img src="assets/v2/ui_potion.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_potion.png?v=2.3.0" alt="">
               <b id="qHpCnt">3</b>
             </button>
+            <div class="rocker-bar" id="rockerBar" role="group" aria-label="左右移动控制">
+              <i class="rocker-rivet tl"></i><i class="rocker-rivet tr"></i>
+              <i class="rocker-rivet bl"></i><i class="rocker-rivet br"></i>
+              <span class="rocker-arrow left" id="rockerL">‹</span>
+              <img class="rocker-emblem" id="rockerEmblem" src="assets/v2/ui_laurel_emblem.png?v=2.3.0" alt="">
+              <span class="rocker-arrow right" id="rockerR">›</span>
+            </div>
           </div>
 
-          <!-- 右手区：6 按键青铜铸币弧形布局（无任何键盘字母，随职业切换图标与招式名） -->
           <div class="ctrl-right-arc" id="touchRight">
             <button class="coin-btn coin-atk" id="btnAtk" data-v2key="atk" type="button" aria-label="普攻">
-              <img src="assets/v2/ui_btn_atk.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_btn_atk.png?v=2.3.0" alt="">
               <span class="coin-lbl">普攻</span>
             </button>
             <button class="coin-btn coin-dash" id="btnDash" data-v2key="dash" type="button" aria-label="闪避">
-              <img src="assets/v2/ui_btn_dash.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_btn_dash.png?v=2.3.0" alt="">
               <span class="coin-lbl">闪避</span>
               <em></em>
             </button>
             <button class="coin-btn coin-jump" id="btnJump" data-v2key="jump" type="button" aria-label="跳跃">
-              <img src="assets/v2/ui_btn_jump.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_btn_jump.png?v=2.3.0" alt="">
               <span class="coin-lbl">跳跃</span>
             </button>
             <button class="coin-btn coin-s2" id="btnS2" data-v2key="s2" type="button" aria-label="剑气">
-              <img src="assets/v2/ui_btn_wave.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_btn_wave.png?v=2.3.0" alt="">
               <span class="coin-lbl">剑气</span>
               <em></em>
             </button>
             <button class="coin-btn coin-s1" id="btnS1" data-v2key="s1" type="button" aria-label="重劈">
-              <img src="assets/v2/ui_btn_slam.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_btn_slam.png?v=2.3.0" alt="">
               <span class="coin-lbl">重劈</span>
               <em></em>
             </button>
             <button class="coin-btn coin-ult" id="btnUlt" data-v2key="ult" type="button" aria-label="奥义">
-              <img src="assets/v2/ui_btn_ult.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_btn_ult.png?v=2.3.0" alt="">
               <i class="ult-badge" id="ultBadge">试1</i>
               <span class="coin-lbl">奥义</span>
               <em></em>
@@ -141,19 +139,27 @@
         </div>
       </div>
 
-      <!-- 标题界面（新玩家强制走开场流程；老玩家可直入奥赫玛） -->
+      <!-- 标题界面 -->
       <div class="v2-title" id="v2Title">
-        <div class="myth-tag">◈ 千夜浮梦叶 · 逐火横版 2.2</div>
+        <div class="myth-tag">◈ 千夜浮梦叶 · 逐火横版</div>
         <h1 class="myth-title">翁法罗斯战记</h1>
         <div class="myth-sub">负世剑士 × 冥镰使 · 哀丽秘榭与奥赫玛</div>
         <div class="title-btns">
           <button class="myth-btn primary" id="btnStartPrimary" type="button">踏入哀丽秘榭</button>
-          <button class="myth-btn" id="btnStartSecondary" type="button" style="display:none">直入密林副本</button>
+          <button class="myth-btn" id="btnStartSecondary" type="button" style="display:none">选择副本出征</button>
         </div>
         <div class="title-foot">触屏：左条滑移 / 下滑下台阶 · 电脑：A/D 移动 · K/空格 跳 · J 连击 · U/I/L/O 技能</div>
       </div>
 
-      <!-- 开场剧情 / 建角 / 选职 / 树屋 -->
+      <!-- 通关兜底常驻操作条（防止任何异常导致无法退出副本！） -->
+      <div class="v2-clear-bar" id="v2ClearBar">
+        <span>已通关</span>
+        <button type="button" class="myth-btn ghost small" id="cbReopen">重新打开结算</button>
+        <button type="button" class="myth-btn primary small" id="cbExitTown">返回奥赫玛街市</button>
+        <button type="button" class="myth-btn small" id="cbRetry">再次挑战</button>
+      </div>
+
+      <!-- 建角 / 多幕开场剧情 / 选职 / 树屋 -->
       <div class="v3-story" id="v3Story"></div>
 
       <!-- 全屏星穹神兵祈愿祭坛 -->
@@ -168,11 +174,11 @@
         <div class="gc-idle" id="gcIdlePanel">
           <div class="gc-targets">
             <button type="button" class="gc-target active" id="gcTargetPh">
-              <img src="assets/v2/ui_avatar_phainon.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_avatar_phainon.png?v=2.3.0" alt="">
               <span><b>定轨 · 负世黎明大剑</b><em>负世剑士 5★专武 · 解锁黎明裁决循环</em></span>
             </button>
             <button type="button" class="gc-target" id="gcTargetCa">
-              <img src="assets/v2/ui_avatar_castorice.png?v=2.2.0" alt="">
+              <img src="assets/v2/ui_avatar_castorice.png?v=2.3.0" alt="">
               <span><b>定轨 · 幽冥龙息巨镰</b><em>冥镰使 5★专武 · 解锁骨龙冥火循环</em></span>
             </button>
           </div>
@@ -194,7 +200,7 @@
 
       <!-- NPC 对话框 -->
       <div class="v2-dialog" id="v2Dialog">
-        <img class="dlg-portrait" id="dlgPortrait" src="assets/sprites/cyrene_portrait_happy.png?v=2.2.0" alt="">
+        <img class="dlg-portrait" id="dlgPortrait" src="assets/v2/por_forge.png?v=2.3.0" alt="">
         <div class="dlg-box">
           <div class="dlg-speaker" id="dlgSpeaker">奥赫玛铁匠</div>
           <p class="dlg-text" id="dlgText">把武器放上铁砧吧！</p>
@@ -205,7 +211,7 @@
         </div>
       </div>
 
-      <!-- 暂停菜单 / 结算 / 阵亡 / 工坊 / 梦叶论坛 / 行囊 / 副本选择 -->
+      <!-- 暂停菜单 / 结算 / 阵亡 / 工坊 / 物资回收处 / 梦叶论坛 / 行囊 / 副本选择 -->
       <div class="v2-modal-bg" id="v2ModalBg">
         <div class="v2-modal">
           <button class="v2-modal-close" id="v2ModalClose" type="button" aria-label="关闭">×</button>
@@ -236,20 +242,21 @@
 </div>
 
 <!-- 复用原有数据/音频/系统模块（存档 100% 兼容） -->
-<script src="js/manifest-data.js?v=2.2.0"></script>
-<script src="js/audio.js?v=2.2.0"></script>
-<script src="js/v11_data.js?v=2.2.0"></script>
-<script src="js/v11_systems.js?v=2.2.0"></script>
-<script src="js/v11_ui.js?v=2.2.0"></script>
+<script src="js/manifest-data.js?v=2.3.0"></script>
+<script src="js/audio.js?v=2.3.0"></script>
+<script src="js/v11_data.js?v=2.3.0"></script>
+<script src="js/v11_systems.js?v=2.3.0"></script>
+<script src="js/v11_ui.js?v=2.3.0"></script>
 
-<!-- 2.2 双职业纯 2D 横版动作核心 & 第三阶段剧情/祈愿/论坛 -->
-<script src="js/v2_assets.js?v=2.2.0"></script>
-<script src="js/v2_audio.js?v=2.2.0"></script>
-<script src="js/v2_data.js?v=2.2.0"></script>
-<script src="js/v2_engine.js?v=2.2.0"></script>
-<script src="js/v3_gacha.js?v=2.2.0"></script>
-<script src="js/v3_forum.js?v=2.2.0"></script>
-<script src="js/v3_story.js?v=2.2.0"></script>
-<script src="js/v2_main.js?v=2.2.0"></script>
+<!-- 2.3 双职业Q版纯2D横版动作核心 & 剧情/祈愿/论坛/物资回收 -->
+<script src="js/v2_assets.js?v=2.3.0"></script>
+<script src="js/v2_audio.js?v=2.3.0"></script>
+<script src="js/v2_data.js?v=2.3.0"></script>
+<script src="js/v2_engine.js?v=2.3.0"></script>
+<script src="js/v3_gacha.js?v=2.3.0"></script>
+<script src="js/v3_forum.js?v=2.3.0"></script>
+<script src="js/v3_recycle.js?v=2.3.0"></script>
+<script src="js/v3_story.js?v=2.3.0"></script>
+<script src="js/v2_main.js?v=2.3.0"></script>
 </body>
 </html>

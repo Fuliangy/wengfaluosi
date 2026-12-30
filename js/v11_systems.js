@@ -16,7 +16,7 @@
     { id: 'hawke_busted', name: '酒馆擒奸 · 霍克落荒' },
     { id: 'leaf_mint', name: '三千摩拉 · 击穿倒爷' },
     { id: 'abyss_clear', name: '深渊闪光 · 砸柱爆装' },
-    { id: 'counter_master', name: '盯抬手破招 · 老秦真传' },
+    { id: 'counter_master', name: '盯抬手破招 · 破甲熟手' },
     { id: 'ult_awaken', name: '极境奥义 · 黄金觉醒' },
     { id: 'pink_gear', name: '封装粉装 · 欧气爆棚' },
     { id: 'chain_master', name: '逐火连携 · 组合技破敌' },
@@ -49,12 +49,15 @@
       },
       /* 未解封的封装粉装（可挂拍卖行高价出售，或滴血绑定装备） */
       sealedPinks: [],
-      /* 武器强化与专武库 */
+      /* 武器强化与专武库（严格标注 weaponType / classId / allowedClasses / isSignature） */
       weapons: {
-        starter: { id: 'starter', name: '新手铁制重剑', rarity: 3, plus: 0, refine: 1, atk: 12, classId: 'phainon' },
-        starter_cas: { id: 'starter_cas', name: '新手幽冥短镰', rarity: 3, plus: 0, refine: 1, atk: 13, classId: 'castorice' }
+        starter: { id: 'starter', name: '新手铁制重剑', weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 12 },
+        starter_cas: { id: 'starter_cas', name: '新手幽冥短镰', weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 13 }
       },
       equippedId: 'starter',
+      /* 回收保护锁与通关待确认快照（防刷新/误关软锁） */
+      lockedItems: {},
+      pendingClear: null,
       /* 防具与饰品库（掉落可真实装备影响属性） */
       armors: {
         arm_cloth: { id: 'arm_cloth', name: '初行灰布斗篷', rarity: 3, def: 4, maxHp: 20, crit: 0, desc: '哀丽秘榭旅人的随身斗篷，虽简陋却能挡风。' }
@@ -119,6 +122,12 @@
             if (!Array.isArray(SYS.s.sealedPinks)) SYS.s.sealedPinks = [];
             if (SYS.s.items.abyss_ticket == null) SYS.s.items.abyss_ticket = 2;
             if (!SYS.s.likedIds) SYS.s.likedIds = {};
+            if (!SYS.s.lockedItems) SYS.s.lockedItems = {};
+            if (SYS.s.pendingClear === undefined) SYS.s.pendingClear = null;
+            // 归一化全部历史武器字段（不删除任何道具！）
+            for (var wk in SYS.s.weapons) {
+              SYS.s.weapons[wk] = SYS.normalizeWeapon(SYS.s.weapons[wk]);
+            }
             // 一次性旧存档迁移：复活币严格只发一次（若旧档已有 reviveSeeded 则保留剩余数量！）
             if (!o.reviveSeeded) {
               SYS.s.reviveCoins = 10;
@@ -129,6 +138,8 @@
               var veteran = ((o.stats && o.stats.bossClears > 0) || (o.gacha && o.gacha.totalPulls > 0));
               SYS.s.onboarded = !!veteran;
             }
+            // 安全校验当前装备武器是否适配当前职业（不适配时安全卸下留在背包！）
+            SYS.sanitizeEquippedWeapon(SYS.s.classId || 'phainon');
           }
         }
       } catch (e) { /* ignore */ }
@@ -180,41 +191,141 @@
       if (ft) ft.textContent = '疲劳 ' + Math.round(SYS.s.fatigue) + '%';
     },
 
-    /* 获取当前装备武器与战力加成 */
-    getEquipped: function () {
-      var w = SYS.s.weapons[SYS.s.equippedId];
-      if (!w) {
-        SYS.s.equippedId = SYS.s.classId === 'castorice' && SYS.s.weapons.starter_cas ? 'starter_cas' : 'starter';
-        w = SYS.s.weapons[SYS.s.equippedId];
+    /* ---------------- 职业武器类型统一规范与校验 ---------------- */
+    CLASS_NAMES: {
+      phainon: '负世剑士',
+      castorice: '冥镰使',
+      hyacine: '晨昏医师',
+      anaxa: '理性术士',
+      tribbie: '门径祭司'
+    },
+    TYPE_NAMES: {
+      sword: '剑类',
+      scythe: '镰刀类',
+      staff: '法杖类',
+      gun: '魔导铳类',
+      chime: '门铃类'
+    },
+    TYPE_TO_CLASS: {
+      sword: 'phainon',
+      scythe: 'castorice',
+      staff: 'hyacine',
+      gun: 'anaxa',
+      chime: 'tribbie'
+    },
+
+    /* 将旧存档/抽卡/掉落武器补齐为完整规范结构（不丢失任何字段） */
+    normalizeWeapon: function (w) {
+      if (!w || !w.id) return w;
+      var meta = null;
+      if (VG.v11Data) {
+        var lists = [VG.v11Data.sigWeapons || [], VG.v11Data.pool4 || [], VG.v11Data.pinkWeapons || []];
+        for (var li = 0; li < lists.length && !meta; li++) {
+          for (var j = 0; j < lists[li].length; j++) {
+            if (lists[li][j].id === w.id) { meta = lists[li][j]; break; }
+          }
+        }
       }
+      var wt = w.weaponType || (meta && meta.weaponType);
+      var cid = w.classId || (meta && meta.classId);
+      if (!wt) {
+        var nm = String(w.name || '');
+        if (/镰/.test(nm) || /cas|scythe/i.test(w.id)) wt = 'scythe';
+        else if (/杖/.test(nm) || /staff|hyacine|rainbow/i.test(w.id)) wt = 'staff';
+        else if (/铳|枪/.test(nm) || /gun|anaxa|rifle/i.test(w.id)) wt = 'gun';
+        else if (/铃/.test(nm) || /tribbie|chime/i.test(w.id)) wt = 'chime';
+        else wt = 'sword';
+      }
+      if (!cid) cid = SYS.TYPE_TO_CLASS[wt] || 'phainon';
+      w.weaponType = wt;
+      w.classId = cid;
+      w.allowedClasses = Array.isArray(w.allowedClasses) && w.allowedClasses.length
+        ? w.allowedClasses.slice()
+        : ((meta && meta.allowedClasses) ? meta.allowedClasses.slice() : [cid]);
+      w.isSignature = w.isSignature != null ? !!w.isSignature : ((meta && meta.isSignature != null) ? !!meta.isSignature : (w.rarity >= 5));
+      if (!w.ultEffect && meta && meta.ultEffect) w.ultEffect = meta.ultEffect;
       return w;
     },
 
-    /* 检查当前是否已装备本职业五星专武（奥义解锁唯一条件） */
+    /* 统一校验：指定职业是否可以装备该武器（底层强制拦截！） */
+    canEquipWeapon: function (weaponOrId, classId) {
+      var w = typeof weaponOrId === 'string' ? SYS.s.weapons[weaponOrId] : weaponOrId;
+      if (!w) return { ok: false, reason: '行囊中未找到该武器', reqClassId: '', reqClassName: '未知', weaponTypeName: '未知' };
+      w = SYS.normalizeWeapon(w);
+      var cid = classId || SYS.s.classId || 'phainon';
+      var reqCid = w.classId || (w.allowedClasses && w.allowedClasses[0]) || 'phainon';
+      var reqName = SYS.CLASS_NAMES[reqCid] || reqCid;
+      var wtName = SYS.TYPE_NAMES[w.weaponType] || w.weaponType;
+      var ok = w.allowedClasses.indexOf(cid) >= 0;
+      return {
+        ok: ok,
+        reqClassId: reqCid,
+        reqClassName: reqName,
+        weaponTypeName: wtName,
+        reason: ok ? '' : ('当前职业无法装备（适用职业：' + reqName + '）')
+      };
+    },
+
+    /* 旧存档/切职安全兜底：不兼容武器绝不删除，只安全卸下留在背包并换上本职最强合法武器 */
+    sanitizeEquippedWeapon: function (classId) {
+      var cid = classId || SYS.s.classId || 'phainon';
+      var cur = SYS.s.weapons[SYS.s.equippedId];
+      if (cur && SYS.canEquipWeapon(cur, cid).ok) return { fixed: false };
+      var oldName = cur ? cur.name : '';
+      // 确保对应初始武器存在
+      var stId = cid === 'castorice' ? 'starter_cas' : 'starter';
+      if (!SYS.s.weapons[stId]) {
+        SYS.s.weapons[stId] = cid === 'castorice'
+          ? { id: 'starter_cas', name: '新手幽冥短镰', weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 13 }
+          : { id: 'starter', name: '新手铁制重剑', weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 12 };
+      }
+      var bestId = stId, bestScore = -1;
+      for (var k in SYS.s.weapons) {
+        var wp = SYS.normalizeWeapon(SYS.s.weapons[k]);
+        if (!SYS.canEquipWeapon(wp, cid).ok) continue;
+        var sc = (wp.rarity || 3) * 100 + (wp.atk || 10) + (wp.plus || 0) * 3;
+        if (sc > bestScore) { bestScore = sc; bestId = k; }
+      }
+      SYS.s.equippedId = bestId;
+      return { fixed: !!oldName, removedName: oldName, newName: SYS.s.weapons[bestId].name };
+    },
+
+    /* 获取当前装备武器与战力加成（双重职业校验） */
+    getEquipped: function () {
+      var cid = SYS.s.classId || 'phainon';
+      SYS.sanitizeEquippedWeapon(cid);
+      return SYS.s.weapons[SYS.s.equippedId];
+    },
+
+    /* 检查当前是否已装备本职业五星专武（奥义冷却循环唯一条件） */
     canUseUltimate: function (classId) {
-      var w = SYS.getEquipped();
-      var cid = classId || (VG.save && VG.save.classId) || 'phainon';
-      return !!(w && w.rarity === 5 && w.classId === cid);
+      var cid = classId || SYS.s.classId || 'phainon';
+      var w = SYS.s.weapons[SYS.s.equippedId];
+      if (!w) return false;
+      w = SYS.normalizeWeapon(w);
+      return !!(w.rarity >= 5 && w.isSignature && w.classId === cid && SYS.canEquipWeapon(w, cid).ok);
     },
 
     getClassSigName: function (classId) {
-      var cid = classId || (VG.save && VG.save.classId) || 'phainon';
+      var cid = classId || SYS.s.classId || 'phainon';
       var sigs = VG.v11Data ? VG.v11Data.sigWeapons : [];
       for (var i = 0; i < sigs.length; i++) if (sigs[i].classId === cid) return sigs[i].name;
       return '本职业五星专武';
     },
 
-    equipWeapon: function (weaponId, switchClass) {
+    equipWeapon: function (weaponId) {
       var w = SYS.s.weapons[weaponId];
-      if (!w) return { ok: false, msg: '背包中未找到该武器' };
-      SYS.s.equippedId = weaponId;
-      if (switchClass && w.classId && VG.save) {
-        VG.save.setClass(w.classId);
+      if (!w) return { ok: false, msg: '行囊中未找到该武器' };
+      var cid = SYS.s.classId || 'phainon';
+      var chk = SYS.canEquipWeapon(w, cid);
+      if (!chk.ok) {
+        VG.audio && VG.audio.back();
+        return { ok: false, msg: chk.reason };
       }
+      SYS.s.equippedId = weaponId;
       SYS.save();
       VG.audio && VG.audio.confirm();
-      var cid = (VG.save && VG.save.classId) || 'phainon';
-      var ultTip = (w.rarity === 5 && w.classId === cid) ? '（✦ 已激活极境奥义 O 键！）' : '';
+      var ultTip = (w.rarity >= 5 && w.isSignature && w.classId === cid) ? '（✦ 已解锁极境奥义冷却循环！）' : '';
       return { ok: true, msg: '已装备：' + w.name + (w.plus ? ' +' + w.plus : '') + ultTip };
     },
 
@@ -278,11 +389,22 @@
       for (var i = 0; i < SYS.s.sealedPinks.length; i++) if (SYS.s.sealedPinks[i].uid === uid) idx = i;
       if (idx < 0) return { ok: false, msg: '未找到该封装粉装' };
       var it = SYS.s.sealedPinks.splice(idx, 1)[0];
-      SYS.s.weapons[it.id] = { id: it.id, name: it.name, rarity: 4.5, plus: 0, refine: 1, atk: it.atk, theme: it.theme };
-      SYS.s.equippedId = it.id;
+      var nw = SYS.normalizeWeapon({
+        id: it.id, name: it.name, rarity: 4.5, plus: 0, refine: 1, atk: it.atk, theme: it.theme,
+        weaponType: it.weaponType, classId: it.classId, allowedClasses: it.allowedClasses, isSignature: false
+      });
+      SYS.s.weapons[it.id] = nw;
+      var chk = SYS.canEquipWeapon(nw, SYS.s.classId || 'phainon');
+      if (chk.ok) SYS.s.equippedId = it.id;
       SYS.save();
       VG.audio && VG.audio.fanfare();
-      return { ok: true, msg: '滴血解封并已装备：' + it.name + '（已绑定，可前往铁砧强化！）' };
+      return {
+        ok: true,
+        equipped: chk.ok,
+        msg: chk.ok
+          ? ('已解封并装备：' + it.name + '（可前往铁砧强化！）')
+          : ('已解封存入行囊：' + it.name + '（当前职业无法装备，适用职业：' + chk.reqClassName + '）')
+      };
     },
 
     sellSealedPink: function (uid) {
@@ -348,8 +470,8 @@
       return { lv: lv, coinCost: coinCost, shardCost: shardCost, rate: rate, canShatter: canShatter, max: lv >= 15 };
     },
 
-    enhanceWeapon: function (useProtect) {
-      var w = SYS.getEquipped();
+    enhanceWeapon: function (useProtect, weaponId) {
+      var w = (weaponId && SYS.s.weapons[weaponId]) ? SYS.s.weapons[weaponId] : SYS.getEquipped();
       var info = SYS.getEnhanceInfo(w);
       if (info.max) return { ok: false, msg: '已达当前版本强化上限（+15）！' };
       if (SYS.s.coins < info.coinCost) return { ok: false, msg: '奥赫玛金币不足（需 ' + info.coinCost + '）' };
@@ -426,12 +548,18 @@
           var owned = SYS.s.weapons[picked.id];
           var note = '';
           if (!owned) {
-            SYS.s.weapons[picked.id] = {
-              id: picked.id, classId: picked.classId, name: picked.name,
-              rarity: 5, plus: 0, refine: 1, atk: picked.atk, theme: picked.theme
-            };
-            SYS.s.equippedId = picked.id;
-            note = 'NEW · 已自动装备';
+            var nw5 = SYS.normalizeWeapon({
+              id: picked.id, classId: picked.classId, weaponType: picked.weaponType,
+              allowedClasses: picked.allowedClasses || [picked.classId], isSignature: true,
+              name: picked.name, rarity: 5, plus: 0, refine: 1, atk: picked.atk, theme: picked.theme
+            });
+            SYS.s.weapons[picked.id] = nw5;
+            if (SYS.canEquipWeapon(nw5, SYS.s.classId || 'phainon').ok) {
+              SYS.s.equippedId = picked.id;
+              note = 'NEW · 已自动装备';
+            } else {
+              note = 'NEW · 已存入行囊（适用：' + (SYS.CLASS_NAMES[picked.classId] || picked.classId) + '）';
+            }
           } else if (owned.refine < 5) {
             owned.refine++;
             note = '叠炼至 ' + SYS.refineText(owned.refine);
