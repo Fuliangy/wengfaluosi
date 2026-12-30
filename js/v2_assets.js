@@ -33,13 +33,19 @@
     { key: 'prop_lantern',    url: 'assets/v2/prop_lantern.png' },
     // 复用仓库内已有高清头像 / NPC 立绘（0 额外体积！）
     { key: 'por_phainon',     url: 'assets/classes/class_phainon_hd.png' },
-    { key: 'por_cyrene',      url: 'assets/sprites/cyrene_portrait_happy.png' }
+    { key: 'por_cyrene',      url: 'assets/sprites/cyrene_portrait_happy.png' },
+    // 第二阶段：奥赫玛精致像素 NPC 与摊位精灵
+    { key: 'town_forge',      url: 'assets/v2/town_forge.png' },
+    { key: 'town_shop',       url: 'assets/v2/town_shop.png' },
+    { key: 'town_altar',      url: 'assets/v2/town_altar.png' },
+    { key: 'town_mimi',       url: 'assets/v2/town_mimi.png' },
+    { key: 'town_qin',        url: 'assets/v2/town_qin.png' }
   ];
 
   /* 可选 NPC 图（当前城镇使用精致 Canvas 像素摊位，不发起多余 404 请求） */
   var OPTIONAL_TEX = [];
 
-  var VER = '?v=2.0.2';
+  var VER = '?v=2.1.1';
 
   function loadImg(url) {
     return new Promise(function (resolve, reject) {

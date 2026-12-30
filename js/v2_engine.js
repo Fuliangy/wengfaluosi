@@ -7,6 +7,7 @@
   var W = D.VIEW_W, H = D.VIEW_H, GY = D.GROUND_Y;
 
   var E = (VG.v2 = {
+    viewW: W,
     mode: 'title',     // title | town | dungeon | clear | dead
     roomIdx: 0,
     room: null,
@@ -55,6 +56,24 @@
 
   function rnd(a, b) { return a + Math.random() * (b - a); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
+
+  /** 根据真实屏幕长宽比动态拓展横向视野（消除超宽屏手机黑边！） */
+  E.setViewWidth = function (w) {
+    W = clamp(Math.round(w), 640, 860);
+    E.viewW = W;
+    D.VIEW_W = W;
+  };
+
+  /** 检查正前方近距离是否贴脸有怪，防止重剑前跨穿模挥空 */
+  function frontBlocked(P, maxDist) {
+    for (var i = 0; i < E.mobs.length; i++) {
+      var m = E.mobs[i];
+      if (!m.alive) continue;
+      var dx = (m.x - P.x) * P.facing;
+      if (dx > 6 && dx < maxDist + m.def.hw * 0.55 && Math.abs(m.y - P.y) < 52) return true;
+    }
+    return false;
+  }
 
   /* ---------------- 初始化环境浮尘/萤火 ---------------- */
   function seedMotes(isTown) {
@@ -667,7 +686,10 @@
     else P.coyote = Math.max(0, P.coyote - dt);
 
     var moveInput = (E.keys.right ? 1 : 0) - (E.keys.left ? 1 : 0);
-    var running = (moveInput !== 0) && (E.keys.shift || E.sprintDir === moveInput);
+    if (moveInput !== 0) P._holdDirT = (P._holdDirT || 0) + dt;
+    else P._holdDirT = 0;
+    // 移动端按住超过 0.28s / 滑到外侧 / 双击 / 按住 Shift 均顺滑进入奔跑
+    var running = (moveInput !== 0) && (E.keys.shift || E.keys.sprint || E.sprintDir === moveInput || P._holdDirT > 0.28);
 
     // ---- 死亡 ----
     if (P.state === 'dead') {
@@ -896,11 +918,12 @@
     if (P.state === 'atk1') {
       if (P.stateT >= 0.065 && !P.atkDidActive) {
         P.atkDidActive = true;
-        P.vx = P.facing * 165;
+        // 贴脸有敌时收小前跨，避免穿模挥空！
+        P.vx = frontBlocked(P, 38) ? P.facing * 26 : P.facing * 135;
         addSlashArc(P.x + P.facing * 26, P.y - 42, P.facing, 'horiz', '#ffe9a8');
         checkMeleeHit(
           { x0: P.x + (P.facing > 0 ? -4 : -98), x1: P.x + (P.facing > 0 ? 98 : 4), y0: P.y - 76, y1: P.y + 2 },
-          { hitSet: P.atkHitIds, dmgMul: 1.0, knockX: 85, armorDmg: 22, hitstop: 0.045, shake: 2.2, rageGain: 6 }
+          { hitSet: P.atkHitIds, dmgMul: 1.0, knockX: 78, armorDmg: 22, hitstop: 0.048, shake: 2.2, rageGain: 6 }
         );
       }
       if (P.stateT >= 0.16) {
@@ -915,11 +938,11 @@
     } else if (P.state === 'atk2') {
       if (P.stateT >= 0.06 && !P.atkDidActive) {
         P.atkDidActive = true;
-        P.vx = P.facing * 150;
+        P.vx = frontBlocked(P, 38) ? P.facing * 24 : P.facing * 125;
         addSlashArc(P.x + P.facing * 26, P.y - 46, P.facing, 'up', '#fff0b8');
         checkMeleeHit(
           { x0: P.x + (P.facing > 0 ? -4 : -96), x1: P.x + (P.facing > 0 ? 96 : 4), y0: P.y - 96, y1: P.y + 4 },
-          { hitSet: P.atkHitIds, dmgMul: 1.18, knockX: 92, launchY: -120, armorDmg: 26, hitstop: 0.052, shake: 2.8, rageGain: 7 }
+          { hitSet: P.atkHitIds, dmgMul: 1.18, knockX: 86, launchY: -120, armorDmg: 26, hitstop: 0.055, shake: 2.8, rageGain: 7 }
         );
       }
       if (P.stateT >= 0.16) {
@@ -934,13 +957,13 @@
     } else if (P.state === 'atk3') {
       if (P.stateT >= 0.095 && !P.atkDidActive) {
         P.atkDidActive = true;
-        P.vx = P.facing * 185;
+        P.vx = frontBlocked(P, 42) ? P.facing * 32 : P.facing * 142;
         P.vy = -125; P.grounded = false;
         addSlashArc(P.x + P.facing * 30, P.y - 52, P.facing, 'heavy_up', '#ffd95e');
         spawnBurst(P.x + P.facing * 42, P.y - 36, 12, '#ffd95e', 130, 140);
         checkMeleeHit(
           { x0: P.x + (P.facing > 0 ? -6 : -112), x1: P.x + (P.facing > 0 ? 112 : 6), y0: P.y - 114, y1: P.y + 4 },
-          { hitSet: P.atkHitIds, dmgMul: 1.55, knockX: 118, launchY: -285, armorDmg: 42, heavy: true, hitstop: 0.075, shake: 4.5, shakeDur: 0.18, rageGain: 10 }
+          { hitSet: P.atkHitIds, dmgMul: 1.55, knockX: 112, launchY: -285, armorDmg: 42, heavy: true, hitstop: 0.082, shake: 4.5, shakeDur: 0.18, rageGain: 10 }
         );
       }
       if (P.stateT >= 0.24) {
@@ -1085,16 +1108,17 @@
         }
       }
 
-      // 防止小怪完全叠成一团（轻柔横向分离）
+      // 防止小怪完全叠成一团，但保留聚怪群攻爽感
       if (m.grounded && m.state !== 'down') {
         for (var j = 0; j < E.mobs.length; j++) {
           if (j === i) continue;
           var o = E.mobs[j];
           if (!o.alive || !o.grounded) continue;
           var sep = m.x - o.x;
-          var minD = (m.def.hw + o.def.hw) * 0.72;
-          if (Math.abs(sep) < minD && Math.abs(sep) > 0.01) {
-            m.vx += (sep > 0 ? 1 : -1) * (minD - Math.abs(sep)) * 3.8;
+          var minD = (m.def.hw + o.def.hw) * 0.92;
+          if (Math.abs(sep) < minD) {
+            var push = sep === 0 ? (i < j ? -1 : 1) : (sep > 0 ? 1 : -1);
+            m.vx += push * (minD - Math.abs(sep)) * 5.2;
           }
         }
       }
@@ -1356,19 +1380,19 @@
       ctx.fillStyle = 'rgba(4,18,14,' + E.roomFade.toFixed(2) + ')';
       ctx.fillRect(-10, -10, W + 20, H + 20);
     }
-    // GO 方向引导箭头
+    // GO 方向引导箭头（克制青铜金边风格）
     if (E.mode === 'dungeon' && E.portalOpen && E.room && !E.room.isBossRoom) {
-      var pulse = 0.55 + 0.45 * Math.sin(E.time * 7);
+      var pulse = 0.65 + 0.35 * Math.sin(E.time * 6);
       ctx.save();
       ctx.globalAlpha = pulse;
-      ctx.font = 'bold 16px "Microsoft YaHei", sans-serif';
+      ctx.font = 'bold 15px "Microsoft YaHei", sans-serif';
       ctx.textAlign = 'right';
       ctx.lineWidth = 3;
-      ctx.strokeStyle = '#041a13';
-      var gx = W - 22 + Math.sin(E.time * 8) * 5;
-      ctx.strokeText('GO ➔', gx, 165);
-      ctx.fillStyle = '#9dffdc';
-      ctx.fillText('GO ➔', gx, 165);
+      ctx.strokeStyle = '#181410';
+      var gx = W - 26 + Math.sin(E.time * 7) * 5;
+      ctx.strokeText('前行 ➔', gx, 152);
+      ctx.fillStyle = '#f2d98c';
+      ctx.fillText('前行 ➔', gx, 152);
       ctx.restore();
     }
     ctx.restore();
@@ -1388,18 +1412,14 @@
       ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     }
 
-    // 地面明暗衔接线（让人物站立位置更扎实）
     ctx.save();
     ctx.translate(-Math.round(E.camX), 0);
-    ctx.fillStyle = 'rgba(65,38,18,0.22)';
+    ctx.fillStyle = 'rgba(54,34,18,0.20)';
     ctx.fillRect(0, GY + 1, E.worldW, 3);
 
-    // 绘制精致像素 NPC 摊位与人物（标题界面隐藏标签保持画面纯净）
     for (var i = 0; i < D.town.npcs.length; i++) {
       drawTownNpc(ctx, D.town.npcs[i]);
     }
-
-    // 右端出征翡翠光门
     drawPortal(ctx, D.town.portalX, GY, true, '哀丽秘榭密林');
     ctx.restore();
   }
@@ -1407,169 +1427,67 @@
   function drawTownNpc(ctx, n) {
     var x = Math.round(n.x), y = GY;
     var isNear = (E.mode === 'town') && E.nearNpc && E.nearNpc.id === n.id;
-    var bob = Math.sin(E.time * 2.6 + x * 0.03) * 1.4;
+    var bob = (n.id === 'auction' || n.id === 'gacha') ? Math.round(Math.sin(E.time * 3.2 + x * 0.02) * 2) : 0;
 
-    drawShadow(ctx, x, y + 1, n.id === 'anvil' || n.id === 'shop' ? 46 : 26);
+    drawShadow(ctx, x, y + 1, n.id === 'anvil' || n.id === 'shop' ? 48 : 34);
 
-    if (n.id === 'anvil') {
-      // 精致石砌锻造炉（分层石砖纹理 + 烟囱 + 跳跃炉火 + 铁砧 + 武器架）
-      ctx.fillStyle = '#241a16'; ctx.fillRect(x - 42, y - 58, 40, 58); // 炉体深描边
-      ctx.fillStyle = '#4e3f38'; ctx.fillRect(x - 40, y - 56, 36, 54);
-      ctx.fillStyle = '#6b584f'; ctx.fillRect(x - 40, y - 56, 36, 6);  // 炉檐高光
-      ctx.fillStyle = '#362a25'; ctx.fillRect(x - 32, y - 70, 14, 14); // 烟囱
-      ctx.fillStyle = '#5c4b43'; ctx.fillRect(x - 30, y - 68, 10, 12);
-      // 砖缝
-      ctx.fillStyle = '#382c27';
-      ctx.fillRect(x - 40, y - 42, 36, 1); ctx.fillRect(x - 40, y - 28, 36, 1);
-      ctx.fillRect(x - 24, y - 50, 1, 8); ctx.fillRect(x - 16, y - 42, 1, 14);
-      // 炉膛拱洞与跃动火焰
-      ctx.fillStyle = '#1b100d'; ctx.fillRect(x - 33, y - 25, 22, 20);
-      ctx.fillStyle = '#d94d1a'; ctx.fillRect(x - 31, y - 16, 18, 11);
-      var fH = (Math.sin(E.time * 12) > 0) ? 11 : 8;
-      ctx.fillStyle = '#ff982b'; ctx.fillRect(x - 28, y - 5 - fH, 12, fH);
-      ctx.fillStyle = '#ffe97a'; ctx.fillRect(x - 25, y - 5 - Math.max(4, fH - 3), 6, Math.max(4, fH - 3));
-      // 烟尘粒子感
-      var smY = y - 74 - ((E.time * 16) % 18);
-      ctx.fillStyle = 'rgba(220,210,200,' + (0.35 - ((E.time * 16) % 18) / 52) + ')';
-      ctx.fillRect(x - 26 + Math.sin(E.time * 4) * 3, smY, 6, 4);
-      // 钢制双角铁砧
-      ctx.fillStyle = '#1b1d24'; ctx.fillRect(x + 12, y - 20, 22, 20);
-      ctx.fillStyle = '#3f4554'; ctx.fillRect(x + 14, y - 18, 18, 16);
-      ctx.fillStyle = '#6f798f'; ctx.fillRect(x + 8, y - 24, 30, 8);
-      ctx.fillStyle = '#b4bfd6'; ctx.fillRect(x + 9, y - 24, 26, 2);
-      // 铁匠角色（胡须皮裙铁匠 + 挥锤微动）
-      drawDetailedNpc(ctx, x + 2, y + Math.round(bob * 0.2), { cloak: '#6d3926', apron: '#3a2a22', skin: '#e8b992', hair: '#4a3529', beard: true, tool: 'hammer' });
-    } else if (n.id === 'shop') {
-      // 奇美拉杂货摊（双柱木亭 + 翡翠奶白条纹斜篷 + 挂灯 + 红药/蜜麦/卷轴）
-      ctx.fillStyle = '#2e1d12'; ctx.fillRect(x - 39, y - 54, 6, 54); ctx.fillRect(x + 33, y - 54, 6, 54);
-      ctx.fillStyle = '#6e472b'; ctx.fillRect(x - 37, y - 52, 3, 52); ctx.fillRect(x + 35, y - 52, 3, 52);
-      // 木质柜台 + 高光描边
-      ctx.fillStyle = '#2a1a10'; ctx.fillRect(x - 42, y - 24, 84, 24);
-      ctx.fillStyle = '#754b2d'; ctx.fillRect(x - 40, y - 22, 80, 20);
-      ctx.fillStyle = '#a36f45'; ctx.fillRect(x - 41, y - 25, 82, 4);
-      ctx.fillStyle = '#52321c'; ctx.fillRect(x - 40, y - 10, 80, 2);
-      // 精致货品：红药瓶 / 蜜麦罐 / 翡翠晶屑瓶 / 卷轴
-      ctx.fillStyle = '#ffeef2'; ctx.fillRect(x - 28, y - 34, 4, 3);
-      ctx.fillStyle = '#e83e62'; ctx.fillRect(x - 30, y - 31, 8, 6);
-      ctx.fillStyle = '#fff5cf'; ctx.fillRect(x - 16, y - 34, 6, 3);
-      ctx.fillStyle = '#f2b838'; ctx.fillRect(x - 17, y - 31, 8, 6);
-      ctx.fillStyle = '#d4fff0'; ctx.fillRect(x - 3, y - 33, 4, 2);
-      ctx.fillStyle = '#4ad49f'; ctx.fillRect(x - 4, y - 31, 6, 6);
-      ctx.fillStyle = '#f0dec0'; ctx.fillRect(x + 8, y - 29, 10, 4);
-      ctx.fillStyle = '#c43e3e'; ctx.fillRect(x + 12, y - 29, 2, 4);
-      // 弧边条纹篷顶
-      for (var s = 0; s < 7; s++) {
-        var isJ = s % 2 === 0;
-        ctx.fillStyle = isJ ? '#186e54' : '#f4ece0';
-        ctx.fillRect(x - 43 + s * 12, y - 62, 12, 13);
-        ctx.fillStyle = isJ ? '#0e4937' : '#d6cab6';
-        ctx.fillRect(x - 42 + s * 12, y - 49, 10, 4);
+    var keyMap = { anvil: 'town_forge', shop: 'town_shop', gacha: 'town_altar', auction: 'town_mimi', qin: 'town_qin' };
+    var spr = A2.img[keyMap[n.id]];
+    if (spr) {
+      var sw = spr.naturalWidth || spr.width;
+      var sh = spr.naturalHeight || spr.height;
+      ctx.drawImage(spr, Math.round(x - sw * 0.5), Math.round(y - sh + 2 + bob), sw, sh);
+      // 给铁匠炉与神兵祭坛加一点克制的动态暖光
+      if (n.id === 'anvil') {
+        var fGlow = 0.16 + 0.08 * Math.sin(E.time * 11);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var fg = ctx.createRadialGradient(x - 24, y - 16, 2, x - 24, y - 16, 24);
+        fg.addColorStop(0, 'rgba(255,176,72,' + fGlow + ')');
+        fg.addColorStop(1, 'rgba(255,110,20,0)');
+        ctx.fillStyle = fg; ctx.fillRect(x - 48, y - 40, 48, 48);
+        ctx.restore();
+        var smY = y - 88 - ((E.time * 14) % 18);
+        ctx.fillStyle = 'rgba(232,222,208,' + Math.max(0, 0.34 - ((E.time * 14) % 18) / 52) + ')';
+        ctx.fillRect(x - 28 + Math.sin(E.time * 3) * 3, smY, 6, 4);
+      } else if (n.id === 'gacha') {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        var sg = ctx.createRadialGradient(x, y - 66 + bob, 2, x, y - 66 + bob, 24);
+        sg.addColorStop(0, 'rgba(255,228,140,0.34)');
+        sg.addColorStop(1, 'rgba(255,190,60,0)');
+        ctx.fillStyle = sg; ctx.fillRect(x - 24, y - 90 + bob, 48, 48);
+        ctx.restore();
       }
-      ctx.fillStyle = '#1b2622'; ctx.fillRect(x - 44, y - 63, 88, 2);
-      // 摊主小人
-      drawDetailedNpc(ctx, x + 22, y - 22 + Math.round(bob * 0.3), { cloak: '#247a5e', apron: '#e6d8c0', skin: '#f5cfb2', hair: '#5c4134', half: true });
-      // 挂灯
-      ctx.fillStyle = '#ffe58f'; ctx.fillRect(x - 34, y - 44, 5, 6);
-    } else if (n.id === 'gacha') {
-      // 神兵祭坛（多层大理石台阶 + 金边铭文柱 + 悬浮发光巨剑）
-      ctx.fillStyle = '#756654'; ctx.fillRect(x - 30, y - 8, 60, 8);
-      ctx.fillStyle = '#c9b89c'; ctx.fillRect(x - 28, y - 7, 56, 6);
-      ctx.fillStyle = '#9c8c76'; ctx.fillRect(x - 22, y - 28, 44, 21);
-      ctx.fillStyle = '#ede2cc'; ctx.fillRect(x - 20, y - 26, 40, 19);
-      ctx.fillStyle = '#e6b845'; ctx.fillRect(x - 20, y - 27, 40, 3);
-      ctx.fillStyle = '#e6b845'; ctx.fillRect(x - 14, y - 18, 28, 2);
-      // 悬浮黎明金剑
-      var sy = y - 60 + Math.sin(E.time * 3.5) * 4;
-      ctx.save();
-      ctx.globalCompositeOperation = 'lighter';
-      var gr = ctx.createRadialGradient(x, sy, 2, x, sy, 26);
-      gr.addColorStop(0, 'rgba(255,232,140,0.6)'); gr.addColorStop(1, 'rgba(255,200,80,0)');
-      ctx.fillStyle = gr; ctx.fillRect(x - 26, sy - 26, 52, 52);
-      ctx.restore();
-      ctx.fillStyle = '#4a3514'; ctx.fillRect(x - 3, sy - 16, 6, 30);
-      ctx.fillStyle = '#f2f7ff'; ctx.fillRect(x - 2, sy - 15, 4, 22);
-      ctx.fillStyle = '#ffcf54'; ctx.fillRect(x - 9, sy + 6, 18, 3);
-      ctx.fillRect(x - 1, sy + 9, 2, 7);
-    } else if (n.id === 'auction') {
-      // 迷迷拍卖使（青铜书案 + 浮游粉白长耳团子精灵 + 羽毛笔）
-      ctx.fillStyle = '#332419'; ctx.fillRect(x - 24, y - 26, 48, 26);
-      ctx.fillStyle = '#755336'; ctx.fillRect(x - 22, y - 24, 44, 22);
-      ctx.fillStyle = '#e0af5a'; ctx.fillRect(x - 24, y - 28, 48, 4);
-      ctx.fillStyle = '#f7ebd4'; ctx.fillRect(x - 12, y - 32, 24, 4);
-      // 迷迷本体（粉白圆耳浮游灵 + 柔光翅膀）
-      var my = y - 54 + Math.sin(E.time * 4.2) * 4;
-      var wFlap = Math.sin(E.time * 12) * 2;
-      ctx.fillStyle = '#ffb5d8'; ctx.fillRect(x - 16, my - 3 + wFlap, 6, 8); ctx.fillRect(x + 10, my - 3 + wFlap, 6, 8);
-      ctx.fillStyle = '#4a2b3d'; ctx.fillRect(x - 11, my - 11, 22, 18);
-      ctx.fillStyle = '#ffe0f0'; ctx.fillRect(x - 10, my - 10, 20, 16);
-      ctx.fillStyle = '#ffffff'; ctx.fillRect(x - 8, my - 8, 16, 11);
-      ctx.fillStyle = '#ff98c8'; ctx.fillRect(x - 11, my - 18, 6, 9); ctx.fillRect(x + 5, my - 18, 6, 9);
-      ctx.fillStyle = '#3a1f32'; ctx.fillRect(x - 5, my - 3, 2, 4); ctx.fillRect(x + 3, my - 3, 2, 4);
-      ctx.fillStyle = '#ff9ec2'; ctx.fillRect(x - 7, my + 1, 2, 1); ctx.fillRect(x + 5, my + 1, 2, 1);
-    } else {
-      // 秦什长（木制告示牌 + 披红甲士持枪）
-      ctx.fillStyle = '#2d1c12'; ctx.fillRect(x - 36, y - 52, 34, 34);
-      ctx.fillStyle = '#6b4527'; ctx.fillRect(x - 34, y - 50, 30, 30);
-      ctx.fillStyle = '#f2e3c2'; ctx.fillRect(x - 30, y - 46, 22, 22);
-      ctx.fillStyle = '#b53a2f'; ctx.fillRect(x - 20, y - 45, 4, 4); // 红蜡封
-      ctx.fillStyle = '#6b4527'; ctx.fillRect(x - 32, y - 18, 5, 18); ctx.fillRect(x - 10, y - 18, 5, 18);
-      drawDetailedNpc(ctx, x + 16, y, { cloak: '#a82e2a', apron: '#4c5264', skin: '#ebbf98', hair: '#2c2e38', tool: 'spear' });
     }
 
-    // 标题界面隐藏浮标，保持画面清爽
     if (E.mode === 'title') return;
 
-    // 名称标签
+    // 名称标牌（古典青铜底 + 象牙字）
     ctx.save();
     ctx.font = 'bold 9px "Microsoft YaHei", sans-serif';
     ctx.textAlign = 'center';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(20,12,8,0.88)';
-    var ly = y - 74 + (n.id === 'gacha' ? -10 : 0);
-    ctx.strokeText(n.icon + ' ' + n.name, x, ly);
-    ctx.fillStyle = isNear ? '#fff6b8' : n.color;
-    ctx.fillText(n.icon + ' ' + n.name, x, ly);
+    var ly = y - 96;
+    var label = n.name;
+    var tw2 = Math.max(54, label.length * 10 + 12);
+    ctx.fillStyle = isNear ? 'rgba(32,26,16,0.92)' : 'rgba(14,24,20,0.78)';
+    ctx.fillRect(x - tw2 * 0.5, ly - 10, tw2, 13);
+    ctx.strokeStyle = isNear ? '#f2cf78' : '#8a6f40';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x - tw2 * 0.5, ly - 10, tw2, 13);
+    ctx.fillStyle = isNear ? '#fff4cc' : '#ede2c4';
+    ctx.fillText(label, x, ly);
 
     if (isNear) {
-      var by = ly - 15 + Math.sin(E.time * 7) * 2;
-      ctx.fillStyle = 'rgba(6,28,22,0.92)';
-      ctx.fillRect(x - 26, by - 9, 52, 13);
-      ctx.strokeStyle = '#7dffcf';
-      ctx.lineWidth = 1;
-      ctx.strokeRect(x - 26, by - 9, 52, 13);
-      ctx.fillStyle = '#c8ffee';
-      ctx.fillText('[J] 对话', x, by);
+      var by = ly - 16 + Math.sin(E.time * 6) * 2;
+      ctx.fillStyle = 'rgba(14,36,30,0.95)';
+      ctx.fillRect(x - 24, by - 9, 48, 13);
+      ctx.strokeStyle = '#d8b468';
+      ctx.strokeRect(x - 24, by - 9, 48, 13);
+      ctx.fillStyle = '#ffeab0';
+      ctx.fillText('对话', x, by);
     }
     ctx.restore();
-  }
-
-  function drawDetailedNpc(ctx, x, y, o) {
-    // 轮廓描边层
-    ctx.fillStyle = '#1b141a';
-    if (!o.half) {
-      ctx.fillRect(x - 9, y - 46, 18, 46);
-      // 双靴
-      ctx.fillStyle = '#36261d'; ctx.fillRect(x - 7, y - 9, 6, 9); ctx.fillRect(x + 1, y - 9, 6, 9);
-    } else {
-      ctx.fillRect(x - 9, y - 28, 18, 28);
-    }
-    // 躯干外套与围裙/铠甲
-    ctx.fillStyle = o.cloak; ctx.fillRect(x - 8, y - 32, 16, o.half ? 24 : 23);
-    ctx.fillStyle = o.apron; ctx.fillRect(x - 5, y - 26, 10, o.half ? 16 : 18);
-    // 头部
-    ctx.fillStyle = o.skin; ctx.fillRect(x - 6, y - 44, 12, 12);
-    ctx.fillStyle = o.hair; ctx.fillRect(x - 7, y - 47, 14, 5); ctx.fillRect(x - 7, y - 43, 2, 5);
-    ctx.fillStyle = '#1a1218'; ctx.fillRect(x - 3, y - 38, 2, 2); ctx.fillRect(x + 2, y - 38, 2, 2);
-    if (o.beard) { ctx.fillStyle = '#4a3529'; ctx.fillRect(x - 5, y - 35, 10, 4); }
-    // 手持工具
-    if (o.tool === 'hammer') {
-      ctx.fillStyle = '#6b472b'; ctx.fillRect(x + 9, y - 36, 2, 14);
-      ctx.fillStyle = '#8b94a8'; ctx.fillRect(x + 6, y - 39, 9, 5);
-    } else if (o.tool === 'spear') {
-      ctx.fillStyle = '#5e4026'; ctx.fillRect(x + 10, y - 58, 2, 58);
-      ctx.fillStyle = '#dce6f2'; ctx.fillRect(x + 9, y - 64, 4, 8);
-      ctx.fillStyle = '#d9382e'; ctx.fillRect(x + 11, y - 54, 4, 3);
-    }
   }
 
   /* ---- 森林地下城场景（4 层视差滚动！） ---- */
