@@ -10,7 +10,7 @@
   var E = VG.v2;
   var A2 = VG.v2assets;
   var D = VG.v2data;
-  var VER = '?v=2.4.0';
+  var VER = '?v=2.5.0';
 
   var canvas, ctx;
   var rafId = 0, lastT = 0;
@@ -153,10 +153,11 @@
       var im = b.querySelector('img');
       if (im) im.src = sk.icon + VER;
       var lbl = b.querySelector('.coin-lbl');
-      if (lbl) lbl.textContent = sk.label;
+      if (lbl) lbl.textContent = (sk.key === 'atk' && (E.mode === 'town' || E.mode === 'gather')) ? '交互' : sk.label;
       b.setAttribute('aria-label', sk.name);
     }
   }
+  VG.syncClassHud = syncClassHud;
 
   /* ---------------- 键盘与多点触控输入 ---------------- */
   var KEY_MAP = {
@@ -341,9 +342,18 @@
 
     var gachaOn = !!(VG.gachaScene && VG.gachaScene.open);
     var storyOn = !!(VG.story && VG.story.active);
-    var inPlay = (E.mode === 'town' || E.mode === 'dungeon' || E.mode === 'gather') && !gachaOn && !storyOn;
-    var showHudShell = (E.mode === 'town' || E.mode === 'dungeon' || E.mode === 'gather' || E.mode === 'clear' || E.mode === 'dead' || E.mode === 'abyss_rest') && !gachaOn && !storyOn;
-    $('v2Hud').classList.toggle('on', showHudShell);
+    var inSafeTown = (E.mode === 'town' || E.mode === 'gather');
+    var inPlay = (E.mode === 'town' || E.mode === 'dungeon' || E.mode === 'gather' || E.mode === 'training') && !gachaOn && !storyOn;
+    var showHudShell = (E.mode === 'town' || E.mode === 'dungeon' || E.mode === 'gather' || E.mode === 'training' || E.mode === 'clear' || E.mode === 'dead' || E.mode === 'abyss_rest') && !gachaOn && !storyOn;
+    var hudEl = $('v2Hud');
+    hudEl.classList.toggle('on', showHudShell);
+    hudEl.classList.toggle('town-hud', inSafeTown);
+    var atkLbl = $('btnAtk') && $('btnAtk').querySelector('.coin-lbl');
+    if (atkLbl) {
+      var clsCur = D.classes[E.classId] || D.classes.phainon;
+      var atkSkill = clsCur.skills[0];
+      atkLbl.textContent = inSafeTown ? '交互' : (atkSkill ? atkSkill.label : '普攻');
+    }
     $('v2Controls').style.display = inPlay ? '' : 'none';
     $('v2Title').classList.toggle('on', E.mode === 'title' && !storyOn && !isModalOpen());
     if (E.mode === 'title') syncTitleButtons();
@@ -358,6 +368,13 @@
           b.classList.toggle('on', b.getAttribute('data-tzone') === E.townZoneId);
         });
       }
+    }
+
+    // 演武训练场统计与控制条
+    var trBar = $('v2TrainBar');
+    if (trBar) {
+      var showTr = (E.mode === 'training' && !isModalOpen() && !storyOn && !gachaOn);
+      trBar.classList.toggle('on', showTr);
     }
 
     // 常驻兜底通关出口条：只要处于 clear 且弹窗意外不在，立刻自动浮现！
@@ -406,6 +423,8 @@
       $('hudZone').textContent = E.nearNpc ? (E.nearNpc.name + ' · 可交互') : tz.name;
     } else if (E.mode === 'gather') {
       $('hudZone').textContent = (VG.gather && VG.gather.nearNode) ? ('溪畔采药区 · 可采 ' + VG.gather.nearNode.name) : '哀丽秘榭 · 溪畔采药区';
+    } else if (E.mode === 'training') {
+      $('hudZone').textContent = '奥赫玛演武场 · 训练木桩';
     } else if (E.mode === 'clear') {
       $('hudZone').textContent = (E.dungeon ? E.dungeon.name : '副本') + ' · 已通关';
     } else if (E.mode === 'abyss_rest') {
@@ -599,7 +618,7 @@
   function renderAbyssRecordsModal() {
     var s = VG.v11.s;
     var recs = s.abyssRecords || {};
-    var rows = ['phainon', 'castorice'].map(function (cid) {
+    var rows = ['phainon', 'castorice', 'hyacine', 'anaxa'].map(function (cid) {
       var nm = (D.classes[cid] && D.classes[cid].name) || cid;
       var r = recs[cid];
       if (!r) return '<div class="dng-card"><div><b>' + nm + '</b><div class="dng-tag">尚未踏入极境深渊</div></div><span class="au-lim">—</span></div>';
@@ -729,6 +748,17 @@
       });
   }
 
+  VG.closeModalForce = function () { closeModal(true); };
+  VG.openCharPanelModal = function () {
+    if (!VG.charPanel) return;
+    E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
+    $('v2ModalBg').classList.remove('locked', 'guard');
+    $('v2ModalTitle').textContent = '人物属性与装备面板 · ' + ((D.classes[E.classId] && D.classes[E.classId].name) || '');
+    $('v2ModalBody').innerHTML = '';
+    var host = $('v2V11Host'); host.innerHTML = '';
+    $('v2ModalBg').classList.add('on');
+    VG.charPanel.render(host);
+  };
   VG.openAuctionForMaterial = function (matId, missingQty, returnCtx) {
     E.paused = true; releaseRockerSafe(); E.clearInputs(); modalLocked = false;
     $('v2ModalBg').classList.remove('locked', 'guard');
@@ -757,6 +787,8 @@
     }
     if (section === 'dungeons') { renderDungeonSelect(); return; }
     if (section === 'bag') { renderUpgradedBag(); return; }
+    if (section === 'charpanel' && VG.charPanel) { VG.charPanel.open(); return; }
+    if (section === 'training') { closeModal(true); E.enterTraining(); return; }
     if (section === 'gather') { closeModal(true); E.enterGather(); return; }
     if (section === 'gather_info') {
       toast('采药图鉴：止血草 / 黄金蜜麦 / 夜露花 / 星辉苔 / 深处树根石缝概率出黎明秘银！', 3200, 'jade');
@@ -847,8 +879,10 @@
       '</div>';
     } else if (menuTab === 'hero') {
       body += '<div class="v2-menu-grid">' +
-        '<button class="v2-menu-btn primary" data-act="bag">🎒 装备与行囊</button>' +
+        '<button class="v2-menu-btn primary" data-act="charpanel">◈ 人物属性与装备</button>' +
+        '<button class="v2-menu-btn" data-act="bag">🎒 装备与行囊</button>' +
         '<button class="v2-menu-btn" data-act="switch_cls">⇄ 切换职业</button>' +
+        '<button class="v2-menu-btn" data-act="training">🎯 演武训练场</button>' +
         '<button class="v2-menu-btn" data-act="abyss_records">☍ 深渊挑战记录</button>' +
         '<button class="v2-menu-btn" data-act="anvil">⚒ 强化武器/防具</button>' +
       '</div>';
@@ -1024,6 +1058,8 @@
     $('gcSkipBtn').onclick = function () { VG.gachaScene.skipAnim(); };
     $('gcTargetPh').onclick = function () { VG.v11.s.gacha.targetId = 'w_phainon'; VG.v11.save(); VG.gachaScene.syncUI(); };
     $('gcTargetCa').onclick = function () { VG.v11.s.gacha.targetId = 'w_castorice'; VG.v11.save(); VG.gachaScene.syncUI(); };
+    if ($('gcTargetHy')) $('gcTargetHy').onclick = function () { VG.v11.s.gacha.targetId = 'w_hyacine'; VG.v11.save(); VG.gachaScene.syncUI(); };
+    if ($('gcTargetAn')) $('gcTargetAn').onclick = function () { VG.v11.s.gacha.targetId = 'w_anaxa'; VG.v11.save(); VG.gachaScene.syncUI(); };
     $('gcPull1').onclick = function () { if (VG.sfx) VG.sfx.unlock(); VG.gachaScene.pull(1); };
     $('gcPull10').onclick = function () { if (VG.sfx) VG.sfx.unlock(); VG.gachaScene.pull(10); };
   }
@@ -1070,6 +1106,28 @@
     $('dlgClose').onclick = function () { E.closeDialog(); };
     $('dlgAction').onclick = triggerDialogAction;
     $('btnMenu').onclick = openMenuModal;
+    if ($('hudCharBtn')) {
+      $('hudCharBtn').onclick = function () {
+        if (VG.gachaScene && VG.gachaScene.open) return;
+        if (VG.story && VG.story.active) return;
+        if (VG.charPanel) VG.charPanel.open();
+      };
+      $('hudCharBtn').onkeydown = function (ev) {
+        if (ev.code === 'Enter' || ev.code === 'Space') { ev.preventDefault(); this.click(); }
+      };
+    }
+    if ($('v2TownQuick')) {
+      $('v2TownQuick').querySelectorAll('[data-tq]').forEach(function (qb) {
+        qb.onclick = function () {
+          var act = this.getAttribute('data-tq');
+          openV11Section(act, this.textContent);
+        };
+      });
+    }
+    if ($('trResetDummy')) $('trResetDummy').onclick = function () { VG.training && VG.training.resetDummy(); };
+    if ($('trResetStats')) $('trResetStats').onclick = function () { VG.training && VG.training.resetStats(); };
+    if ($('trMaxUlt')) $('trMaxUlt').onclick = function () { VG.training && VG.training.maxRageAndResetCd(); };
+    if ($('trBackTown')) $('trBackTown').onclick = function () { E.enterTown('expedition', 615); };
     $('v2ModalClose').onclick = function () { closeModal(false); };
     $('v2ModalBg').addEventListener('pointerdown', function (ev) {
       if (ev.target === $('v2ModalBg') && !modalLocked) closeModal(false);
@@ -1132,12 +1190,13 @@
       }
     });
 
-    // 绑定奥赫玛 3 区快捷传送条
+    // 绑定奥赫玛 3 区快捷传送条 + 采药区 + 演武训练场
     if ($('v2TownBar')) {
       $('v2TownBar').querySelectorAll('[data-tzone]').forEach(function (btn) {
         btn.onclick = function () {
           var zid = this.getAttribute('data-tzone');
           if (zid === 'gather') E.enterGather();
+          else if (zid === 'training') E.enterTraining();
           else E.enterTown(zid);
         };
       });

@@ -17,6 +17,13 @@
     cas_move:        { url: 'assets/v2/cas_move.png',             cw: 136, ch: 118, count: 6, footPad: 6 },
     cas_atk:         { url: 'assets/v2/cas_atk.png',              cw: 164, ch: 128, count: 6, footPad: 6 },
     cas_hit:         { url: 'assets/v2/cas_hit.png',              cw: 136, ch: 118, count: 4, footPad: 6 },
+    hya_move:        { url: 'assets/v2/hya_move.png',             cw: 136, ch: 118, count: 6, footPad: 6 },
+    hya_atk:         { url: 'assets/v2/hya_atk.png',              cw: 164, ch: 128, count: 6, footPad: 6 },
+    hya_hit:         { url: 'assets/v2/hya_hit.png',              cw: 136, ch: 118, count: 4, footPad: 6 },
+    ana_move:        { url: 'assets/v2/ana_move.png',             cw: 136, ch: 118, count: 6, footPad: 6 },
+    ana_atk:         { url: 'assets/v2/ana_atk.png',              cw: 164, ch: 128, count: 6, footPad: 6 },
+    ana_hit:         { url: 'assets/v2/ana_hit.png',              cw: 136, ch: 118, count: 4, footPad: 6 },
+    ica_sheet:       { url: 'assets/v2/ica_sheet.png',            cw: 88,  ch: 76,  count: 4, footPad: 10 },
     mob_rush:        { url: 'assets/v2/mob_rush.png',             cw: 120, ch: 96,  count: 4, footPad: 5 },
     mob_caster:      { url: 'assets/v2/mob_caster.png',           cw: 128, ch: 104, count: 4, footPad: 8 },
     mob_elite:       { url: 'assets/v2/mob_elite.png',            cw: 168, ch: 136, count: 4, footPad: 6 },
@@ -44,6 +51,15 @@
     { key: 'fx_nether_flower', url: 'assets/v2/vfx/fx_nether_flower.png' },
     { key: 'fx_nether_flame',  url: 'assets/v2/vfx/fx_nether_flame.png' },
     { key: 'fx_butterfly',     url: 'assets/v2/vfx/fx_butterfly.png' },
+    { key: 'fx_ana_circle',    url: 'assets/v2/vfx/fx_ana_circle.png' },
+    { key: 'fx_ana_beam',      url: 'assets/v2/vfx/fx_ana_beam.png' },
+    { key: 'fx_hya_cyclone',   url: 'assets/v2/vfx/fx_hya_cyclone.png' },
+    { key: 'fx_hya_feather',   url: 'assets/v2/vfx/fx_hya_feather.png' },
+    // V2.5 Q 版城镇居民精灵
+    { key: 'npc_res_1',        url: 'assets/v2/props/npc_res_1.png' },
+    { key: 'npc_res_2',        url: 'assets/v2/props/npc_res_2.png' },
+    { key: 'npc_res_3',        url: 'assets/v2/props/npc_res_3.png' },
+    { key: 'npc_res_4',        url: 'assets/v2/props/npc_res_4.png' },
     // V2.4 采药节点与奥赫玛扩建道具
     { key: 'node_hemostatic',  url: 'assets/v2/props/node_hemostatic.png' },
     { key: 'node_wheat',       url: 'assets/v2/props/node_wheat.png' },
@@ -100,10 +116,24 @@
     { key: 'ui_cas_s2',        url: 'assets/v2/ui_cas_s2.png' },
     { key: 'ui_cas_ult',       url: 'assets/v2/ui_cas_ult.png' },
     { key: 'ui_avatar_ph',     url: 'assets/v2/ui_avatar_phainon.png' },
-    { key: 'ui_avatar_cas',    url: 'assets/v2/ui_avatar_castorice.png' }
+    { key: 'ui_avatar_cas',    url: 'assets/v2/ui_avatar_castorice.png' },
+    { key: 'ui_avatar_hya',    url: 'assets/v2/ui_avatar_hyacine.png' },
+    { key: 'ui_avatar_ana',    url: 'assets/v2/ui_avatar_anaxa.png' },
+    { key: 'ui_hya_atk',       url: 'assets/v2/ui_hya_atk.png' },
+    { key: 'ui_hya_dash',      url: 'assets/v2/ui_hya_dash.png' },
+    { key: 'ui_hya_jump',      url: 'assets/v2/ui_hya_jump.png' },
+    { key: 'ui_hya_s1',        url: 'assets/v2/ui_hya_s1.png' },
+    { key: 'ui_hya_s2',        url: 'assets/v2/ui_hya_s2.png' },
+    { key: 'ui_hya_ult',       url: 'assets/v2/ui_hya_ult.png' },
+    { key: 'ui_ana_atk',       url: 'assets/v2/ui_ana_atk.png' },
+    { key: 'ui_ana_dash',      url: 'assets/v2/ui_ana_dash.png' },
+    { key: 'ui_ana_jump',      url: 'assets/v2/ui_ana_jump.png' },
+    { key: 'ui_ana_s1',        url: 'assets/v2/ui_ana_s1.png' },
+    { key: 'ui_ana_s2',        url: 'assets/v2/ui_ana_s2.png' },
+    { key: 'ui_ana_ult',       url: 'assets/v2/ui_ana_ult.png' }
   ];
 
-  var VER = '?v=2.4.0';
+  var VER = '?v=2.5.0';
 
   function loadImg(url) {
     return new Promise(function (resolve, reject) {

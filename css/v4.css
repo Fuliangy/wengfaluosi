@@ -264,8 +264,168 @@
 .myth-zone-plaque { max-width: 245px !important; }
 .myth-zone-plaque b { white-space: nowrap; font-size: 11px; }
 
+/* ---------------- V2.5 城镇 vs 战斗 HUD 分离 + 四快捷图标 + 训练场条 + 三栏人物面板 ---------------- */
+.myth-hud-tl.clickable { cursor: pointer; pointer-events: auto; transition: transform 0.14s ease, filter 0.14s ease; }
+.myth-hud-tl.clickable:hover { filter: brightness(1.08); }
+.myth-hud-tl.clickable:active { transform: scale(0.97); }
+
+.myth-hud-tr { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.tr-top-row { display: flex; align-items: center; gap: 6px; }
+.v2-town-quick {
+  display: none;
+  gap: 5px;
+  pointer-events: auto;
+}
+.v2-hud.town-hud .v2-town-quick { display: flex; }
+.tq-btn {
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  width: 44px; height: 42px; padding: 2px;
+  border-radius: 10px;
+  border: 1.5px solid #c9a45c;
+  background: radial-gradient(circle at 35% 28%, rgba(44, 72, 60, 0.96), rgba(14, 28, 24, 0.95));
+  color: #f6e7c2;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 232, 168, 0.35);
+  cursor: pointer;
+}
+.tq-btn:active { transform: scale(0.94); }
+.tq-ico { font-size: 15px; line-height: 1.1; }
+.tq-btn b { font-size: 9.5px; line-height: 1.1; margin-top: 1px; letter-spacing: 0.5px; }
+
+/* 城镇 / 采药安全区：隐藏无用战斗技能按钮与药水，仅保留左移动条 + 右跳跃与交互 */
+.v2-hud.town-hud #btnPotion,
+.v2-hud.town-hud #btnS1,
+.v2-hud.town-hud #btnS2,
+.v2-hud.town-hud #btnUlt,
+.v2-hud.town-hud #btnDash { display: none !important; }
+.v2-hud.town-hud #btnAtk { opacity: 0.96; }
+
+/* 演武训练场统计条 */
+.v2-train-bar {
+  position: absolute; top: 48px; left: 50%; transform: translateX(-50%);
+  display: none; align-items: center; gap: 10px;
+  padding: 5px 10px; border-radius: 14px;
+  background: rgba(12, 26, 22, 0.9); border: 1px solid rgba(196, 162, 98, 0.78);
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.48);
+  z-index: 18; pointer-events: auto;
+  font-size: 11px; color: #e6dac0;
+}
+.v2-train-bar.on { display: flex; }
+.tr-stats { display: flex; gap: 9px; white-space: nowrap; }
+.tr-stats b { color: #ffdf84; font-size: 12px; }
+.tr-acts { display: flex; gap: 4px; white-space: nowrap; }
+
+/* 四职业定轨祈愿卡片 */
+.gc-targets-4 { display: grid !important; grid-template-columns: repeat(2, 1fr); gap: 7px !important; max-width: 560px; }
+.gc-targets-4 .gc-target { padding: 6px 10px !important; }
+.gc-targets-4 .gc-target img { width: 34px !important; height: 34px !important; }
+
+/* 四职业选择界面紧凑排版（确保 844×390 一屏完整显示 4 职 + 待开 + 第十二席石碑） */
+.cls-panel { padding: 10px 14px !important; }
+.cls-grid { grid-template-columns: 1.08fr 1fr !important; gap: 10px !important; }
+.cls-cards { display: grid !important; grid-template-columns: repeat(2, 1fr) !important; gap: 6px !important; align-content: start; overflow: visible !important; }
+.cls-card { padding: 5px 6px !important; gap: 6px !important; align-items: center !important; min-width: 0; }
+.cls-card img { width: 34px !important; height: 34px !important; flex: 0 0 34px !important; }
+.cls-meta b { font-size: 11.5px !important; }
+.cls-meta span { font-size: 9.5px !important; }
+.cls-locks, .stele-12 { grid-column: 1 / -1; }
+.cls-locks { gap: 4px !important; }
+.cls-lock-chip { padding: 2px 6px !important; font-size: 9.5px !important; }
+.stele-12 { padding: 4px 8px !important; font-size: 10px !important; }
+.cls-preview { padding: 8px 10px !important; gap: 8px !important; }
+.cls-chibi { width: 108px !important; height: 108px !important; }
+
+/* 三栏人物属性与装备面板 */
+.cp-shell { display: flex; flex-direction: column; gap: 6px; color: #efe4ca; }
+.cp-cols { display: grid; grid-template-columns: 0.90fr 1.72fr 0.96fr; gap: 7px; height: 226px; }
+.cp-left, .cp-mid, .cp-right {
+  border-radius: 8px; padding: 7px;
+  background: rgba(12, 24, 20, 0.86);
+  border: 1px solid rgba(196, 162, 98, 0.42);
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow: hidden;
+}
+.cp-left { align-items: center; justify-content: space-between; text-align: center; background: radial-gradient(circle at 50% 42%, rgba(44, 72, 60, 0.65), rgba(10, 20, 18, 0.94)); }
+.cp-stage {
+  position: relative; width: 108px; height: 108px; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(circle, rgba(232, 198, 118, 0.14), transparent 70%);
+}
+.cp-stage.aura-t1 { box-shadow: 0 0 14px rgba(220, 236, 255, 0.45); }
+.cp-stage.aura-t2 { box-shadow: 0 0 16px rgba(138, 156, 255, 0.6); }
+.cp-stage.aura-t3 { box-shadow: 0 0 20px rgba(255, 212, 88, 0.72); }
+.cp-stage.aura-t4 { box-shadow: 0 0 24px rgba(255, 112, 68, 0.82); }
+.cp-stage.aura-t5 { box-shadow: 0 0 28px rgba(255, 232, 138, 0.94); }
+.cp-chibi { width: 96px; height: 96px; object-fit: contain; animation: cpBreathe 2.8s ease-in-out infinite; }
+@keyframes cpBreathe { 0%, 100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-2px) scaleY(1.02); } }
+.cp-id { font-size: 11.5px; color: #f6e7c2; }
+.cp-wp-name { font-size: 10px; color: #d8c69e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.cp-warn-mini { font-size: 9px; color: #ff98aa; }
+
+.cp-slots { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 5px; width: 100%; }
+.cp-slot {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  padding: 3px 1px; border-radius: 6px; min-width: 0; overflow: hidden;
+  background: rgba(18, 34, 28, 0.9); border: 1.5px solid rgba(164, 144, 102, 0.38);
+  color: #e6dac0; cursor: pointer; font-size: 9px;
+}
+.cp-slot.r4 { border-color: rgba(132, 178, 255, 0.75); }
+.cp-slot.r45 { border-color: rgba(255, 148, 208, 0.8); }
+.cp-slot.r5 { border-color: rgba(242, 198, 92, 0.95); }
+.cp-slot.on { background: rgba(74, 52, 22, 0.78); box-shadow: inset 0 0 0 1px #ffdf84; }
+.cp-slot-ico { width: 24px; height: 24px; }
+.cp-slot-ico svg { width: 100%; height: 100%; }
+.cp-slot-lbl { white-space: nowrap; }
+.cp-slot-lbl b { color: #ffdf84; }
+.cp-lock { position: absolute; top: 1px; right: 2px; font-style: normal; font-size: 8px; padding: 0 2px; border-radius: 2px; background: #9c4a2e; color: #fff; }
+
+.cp-diff {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 3px 6px; margin-bottom: 4px; border-radius: 5px;
+  background: rgba(34, 52, 42, 0.92); border: 1px solid #d4b062; font-size: 9.5px;
+}
+.cp-diff > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 96px; }
+.cp-diff-grid { display: flex; gap: 5px; flex-wrap: nowrap; white-space: nowrap; }
+.cp-diff .myth-btn, .cp-cand-head .myth-btn { white-space: nowrap; flex-shrink: 0; }
+.cp-up { font-style: normal; color: #7ef2a6; font-weight: 700; }
+.cp-dn { font-style: normal; color: #ff8c9e; font-weight: 700; }
+.cp-eq { font-style: normal; color: #9aa69e; }
+.cp-cand-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 9.5px; color: #d8b874; margin-bottom: 3px; white-space: nowrap; }
+.cp-cands { flex: 1; min-height: 46px; overflow-y: auto; display: flex; flex-direction: column; gap: 3px; padding-right: 2px; }
+.cp-cand {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px;
+  padding: 4px 6px; border-radius: 5px; cursor: pointer;
+  background: rgba(16, 28, 24, 0.9); border: 1px solid rgba(164, 144, 102, 0.3); font-size: 10px;
+}
+.cp-cand.r4 { border-color: rgba(132, 178, 255, 0.55); }
+.cp-cand.r45 { border-color: rgba(255, 148, 208, 0.65); }
+.cp-cand.r5 { border-color: rgba(242, 198, 92, 0.85); }
+.cp-cand.sel { background: rgba(68, 52, 22, 0.82); border-color: #f4d27e; }
+.cp-cand.lock-cls { opacity: 0.62; }
+.cp-cand-main { display: flex; flex-direction: column; min-width: 0; }
+.cp-cand-main b { color: #f6e7c2; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cp-cand-main i { font-style: normal; color: #84e8b4; font-weight: 600; }
+.cp-cand-main span { color: #b9c4ba; font-size: 9.5px; }
+.cp-cand-acts { display: flex; gap: 3px; flex-shrink: 0; }
+
+.cp-sec { font-size: 10.5px; font-weight: 700; color: #d8b874; border-bottom: 1px solid rgba(196, 162, 98, 0.3); padding-bottom: 3px; margin-bottom: 3px; }
+.cp-st { display: flex; justify-content: space-between; font-size: 11px; padding: 1.5px 0; }
+.cp-st span { color: #bfb49c; }
+.cp-st b { color: #fff4d2; }
+.cp-st.power { margin-top: 3px; padding-top: 3px; border-top: 1px dashed rgba(196, 162, 98, 0.35); }
+.cp-st.power b { color: #ffd96a; font-size: 12.5px; }
+.cp-note { margin-top: auto; font-size: 9.5px; color: #a8e4c8; padding-top: 4px; border-top: 1px solid rgba(196, 162, 98, 0.2); }
+
+.cp-foot {
+  display: flex; align-items: center; justify-content: space-around; flex-wrap: wrap; gap: 8px;
+  padding: 5px 8px; border-radius: 6px; font-size: 11px;
+  background: rgba(16, 30, 24, 0.88); border: 1px solid rgba(196, 162, 98, 0.38);
+}
+.cp-foot b { color: #ffdf84; }
+
 @media (max-height: 430px) {
   .an-cols { height: 170px; }
   .au-grid { max-height: 158px; }
   .pm-settings { max-height: 196px; }
+  .cp-cols { height: 204px; }
+  .cp-stage { width: 92px; height: 92px; }
+  .cp-chibi { width: 82px; height: 82px; }
 }

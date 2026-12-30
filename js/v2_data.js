@@ -36,7 +36,7 @@
       chime: '门铃类'
     },
 
-    /* 两个完整可玩职业（Q 版底图统一造型） */
+    /* 四个完整可玩职业（Q 版底图统一造型） */
     classes: {
       phainon: {
         id: 'phainon',
@@ -84,6 +84,54 @@
           { key: 's1', label: '花海', name: '幽冥花海', icon: 'assets/v2/ui_cas_s1.png' },
           { key: 's2', label: '龙息', name: '骸骨龙息', icon: 'assets/v2/ui_cas_s2.png' },
           { key: 'ult', label: '奥义', name: '骸骨龙息·冥花葬', icon: 'assets/v2/ui_cas_ult.png' }
+        ]
+      },
+      hyacine: {
+        id: 'hyacine',
+        name: '晨昏医师',
+        hero: '风堇',
+        weaponType: '虹光法杖',
+        weaponKey: 'staff',
+        sigId: 'w_hyacine',
+        sigName: '晨昏虹光杖',
+        color: '#ff9ec8',
+        avatar: 'assets/v2/ui_avatar_hyacine.png',
+        chibiBase: 'assets/v2/chibi/hyacine_base.png',
+        portraitHd: 'assets/v2/chibi/hyacine_base.png',
+        portraitPx: 'assets/v2/chibi/hyacine_base.png',
+        desc: '携彩虹小飞马「小伊卡」协同作战的远程辅助输出，仅限装备法杖类武器。普攻触发小伊卡协战，旋风聚怪，奥义恢复 25% 最大生命（专武冷却 60 秒）。',
+        demoCaption: '【极境传承演示 · 终极觉醒姿态】粉发医师高举虹光法杖，小伊卡振翅环绕，柔和的羽光治愈领域铺满整片战场。',
+        skills: [
+          { key: 'atk', label: '普攻', name: '清风羽箭', icon: 'assets/v2/ui_hya_atk.png' },
+          { key: 'dash', label: '闪避', name: '羽影轻步', icon: 'assets/v2/ui_hya_dash.png' },
+          { key: 'jump', label: '跳跃', name: '云跃', icon: 'assets/v2/ui_hya_jump.png' },
+          { key: 's1', label: '冲锋', name: '小马冲锋', icon: 'assets/v2/ui_hya_s1.png' },
+          { key: 's2', label: '旋风', name: '旋风聚集', icon: 'assets/v2/ui_hya_s2.png' },
+          { key: 'ult', label: '奥义', name: '晨昏虹光·圣愈', icon: 'assets/v2/ui_hya_ult.png' }
+        ]
+      },
+      anaxa: {
+        id: 'anaxa',
+        name: '理性术士',
+        hero: '那刻夏',
+        weaponType: '星轨魔导铳',
+        weaponKey: 'gun',
+        sigId: 'w_anaxa',
+        sigName: '理性星轨魔导铳',
+        color: '#4de2dc',
+        avatar: 'assets/v2/ui_avatar_anaxa.png',
+        chibiBase: 'assets/v2/chibi/anaxa_base.png',
+        portraitHd: 'assets/v2/chibi/anaxa_base.png',
+        portraitPx: 'assets/v2/chibi/anaxa_base.png',
+        desc: '精于弱点分析的远程单体爆发主力，仅限装备魔导铳类武器。普攻叠层弱点标记，穿透射线与炼金法阵可精准引爆标记打出高额伤害。',
+        demoCaption: '【极境传承演示 · 终极觉醒姿态】树庭术士展开旋转炼金几何法阵，青蓝星轨贯射交织轰鸣，精准引爆全场弱点标记。',
+        skills: [
+          { key: 'atk', label: '普攻', name: '魔导点射', icon: 'assets/v2/ui_ana_atk.png' },
+          { key: 'dash', label: '闪避', name: '折跃残影', icon: 'assets/v2/ui_ana_dash.png' },
+          { key: 'jump', label: '跳跃', name: '轻跃', icon: 'assets/v2/ui_ana_jump.png' },
+          { key: 's1', label: '贯射', name: '星轨贯射', icon: 'assets/v2/ui_ana_s1.png' },
+          { key: 's2', label: '轰击', name: '炼金轰击', icon: 'assets/v2/ui_ana_s2.png' },
+          { key: 'ult', label: '奥义', name: '星轨真理·炼金终局', icon: 'assets/v2/ui_ana_ult.png' }
         ]
       }
     },
@@ -133,9 +181,9 @@
           }
         ],
         strollers: [
-          { x: 310, minX: 160, maxX: 560, spd: 26, col: '#d8cfa6', cloak: '#2c5c52', bark: '喷泉的水冰冰凉凉的，好解暑！' },
-          { x: 640, minX: 560, maxX: 930, spd: 22, col: '#e8d0c0', cloak: '#6b4d3c', bark: '铁匠铺今天炉火旺得很哪。' },
-          { x: 960, minX: 880, maxX: 1240, spd: 24, col: '#c8d6e4', cloak: '#354b6e', bark: '昨晚有人在祭坛抽到五星大剑了！' }
+          { x: 240, minX: 140, maxX: 430, spd: 26, sprKey: 'npc_res_1', bark: '喷泉的水冰冰凉凉的，刚好降降火！' },
+          { x: 610, minX: 480, maxX: 730, spd: 22, sprKey: 'npc_res_2', bark: '我就说今天不适合强化……' },
+          { x: 960, minX: 850, maxX: 1080, spd: 24, sprKey: 'npc_res_3', bark: '昨晚有人在祭坛一发入魂出专武了！' }
         ]
       },
       market: {
@@ -164,8 +212,8 @@
           }
         ],
         strollers: [
-          { x: 580, minX: 360, maxX: 840, spd: 25, col: '#ead5b8', cloak: '#704448', bark: '刚出炉的蜜麦烤饼，香喷喷的！' },
-          { x: 960, minX: 830, maxX: 1220, spd: 22, col: '#cfe0d4', cloak: '#2d5c48', bark: '迷迷拍卖行今天新进了一批蚀核。' }
+          { x: 575, minX: 465, maxX: 705, spd: 24, sprKey: 'npc_res_4', bark: '十张保护券，怎么一会儿就没了？' },
+          { x: 955, minX: 850, maxX: 1060, spd: 22, sprKey: 'npc_res_1', bark: '刚出炉的蜜麦烤饼，迷迷那儿材料挺全！' }
         ]
       },
       expedition: {
@@ -176,26 +224,33 @@
         npcs: [
           {
             id: 'gather_gate', name: '城外林地拱门', title: '哀丽秘榭 · 采药安全区',
-            x: 430, color: '#86e2b4', icon: '🌿', portrait: 'por_anna', propKey: 'town_gate_gather',
+            x: 340, color: '#86e2b4', icon: '🌿', portrait: 'por_anna', propKey: 'town_gate_gather',
             line: '顺着这座林荫拱门走出去就是溪畔采药区！那里没有敌对怪物，可以悠闲采集止血草、夜露花，运气好还能在树根石缝里摸到【黎明秘银】♪',
             actionLabel: '前往采药安全区', action: 'gather'
           },
           {
+            id: 'training_npc', name: '演武木桩场', title: '零消耗连招与 DPS 测试',
+            x: 615, color: '#f0cc78', icon: '🎯', portrait: 'por_forge', propKey: 'town_monument',
+            line: '想试新职业的连招、武器强化后的实际伤害，或者体验奥义演出？演武木桩不会倒下，也不消耗任何药水、复活币与奥义试用次数！',
+            actionLabel: '进入训练场', action: 'training'
+          },
+          {
             id: 'monument', name: '深渊挑战纪念碑', title: '极境深渊纪录',
-            x: 790, color: '#c49eff', icon: '☍', portrait: 'por_monument', propKey: 'town_monument',
+            x: 890, color: '#c49eff', icon: '☍', portrait: 'por_monument', propKey: 'town_monument',
             line: '古老石碑铭刻着逐火者踏入【无尽极境深渊】的最高层数与兵刃荣耀。',
             actionLabel: '查看深渊挑战记录', action: 'abyss_records'
           },
           {
             id: 'abyss_gate', name: '极境深渊入口', title: '消耗 1 张深渊挑战券',
-            x: 1130, color: '#d084ff', icon: '🌀', portrait: 'por_monument', propKey: 'prop_portal',
+            x: 1165, color: '#d084ff', icon: '🌀', portrait: 'por_monument', propKey: 'prop_portal',
             line: '裂隙之外便是无尽极境深渊。每次入场消耗 1 张深渊挑战券，每 5 层迎来 Boss 与休整营地，整次共享 3 次药水。',
             actionLabel: '开启无尽深渊', action: 'abyss_enter'
           }
         ],
         portalX: 1365,
         strollers: [
-          { x: 610, minX: 460, maxX: 760, spd: 20, col: '#dce2ee', cloak: '#483b68', bark: '听说第 10 层往后的深渊压迫感惊人。' }
+          { x: 475, minX: 390, maxX: 555, spd: 20, sprKey: 'npc_res_2', bark: '听说有人拿着新手铁剑打进了深渊。' },
+          { x: 1020, minX: 950, maxX: 1095, spd: 21, sprKey: 'npc_res_3', bark: '新职业的手感真不错，去木桩那儿试试！' }
         ]
       }
     },

@@ -60,7 +60,15 @@
       /* 无尽深渊各职业最高纪录 */
       abyssRecords: {
         phainon: null,
-        castorice: null
+        castorice: null,
+        hyacine: null,
+        anaxa: null
+      },
+      /* 各职业独立配装记忆（仅存实体ID，不复制道具）与一次性初始武器发放标记 */
+      classLoadouts: {},
+      classStarterGranted: {
+        phainon: true,
+        castorice: true
       },
       /* 音乐、音效与特效画质偏好 */
       settings: {
@@ -155,6 +163,8 @@
             SYS.s.abyssRecords = Object.assign(base.abyssRecords, o.abyssRecords || {});
             SYS.s.settings = Object.assign(base.settings, o.settings || {});
             SYS.s.equippedArmors = Object.assign(base.equippedArmors, o.equippedArmors || {});
+            SYS.s.classLoadouts = (o.classLoadouts && typeof o.classLoadouts === 'object') ? o.classLoadouts : {};
+            SYS.s.classStarterGranted = Object.assign(base.classStarterGranted, o.classStarterGranted || {});
             if (!Array.isArray(SYS.s.userPosts)) SYS.s.userPosts = [];
             if (!Array.isArray(SYS.s.sealedPinks)) SYS.s.sealedPinks = [];
             if (SYS.s.items.abyss_ticket == null) SYS.s.items.abyss_ticket = 2;
@@ -307,19 +317,81 @@
       };
     },
 
+    STARTER_DEFS: {
+      phainon:   { id: 'starter',     name: '新手铁制重剑', weaponType: 'sword',  classId: 'phainon',   allowedClasses: ['phainon'],   isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 56 },
+      castorice: { id: 'starter_cas', name: '新手幽冥短镰', weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 58 },
+      hyacine:   { id: 'starter_hya', name: '新手晨露短杖', weaponType: 'staff',  classId: 'hyacine',   allowedClasses: ['hyacine'],   isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 52 },
+      anaxa:     { id: 'starter_ana', name: '新手黄铜魔铳', weaponType: 'gun',    classId: 'anaxa',     allowedClasses: ['anaxa'],     isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 59 }
+    },
+
+    /* 一次性发放某职业初始武器（不重复发放、不覆盖已有强化等级） */
+    ensureClassStarter: function (classId) {
+      var cid = SYS.STARTER_DEFS[classId] ? classId : 'phainon';
+      if (!SYS.s.classStarterGranted) SYS.s.classStarterGranted = {};
+      var def = SYS.STARTER_DEFS[cid];
+      var hasValid = false;
+      for (var k in SYS.s.weapons) {
+        if (SYS.canEquipWeapon(SYS.s.weapons[k], cid).ok) { hasValid = true; break; }
+      }
+      if (!SYS.s.weapons[def.id] && (!SYS.s.classStarterGranted[cid] || !hasValid)) {
+        SYS.s.weapons[def.id] = SYS.normalizeWeapon(Object.assign({}, def, { allowedClasses: def.allowedClasses.slice() }));
+        SYS.s.classStarterGranted[cid] = true;
+        return true;
+      }
+      SYS.s.classStarterGranted[cid] = true;
+      return false;
+    },
+
+    /* 保存指定职业当前合法配装 ID（绝不复制实体装备） */
+    saveClassLoadout: function (classId) {
+      var cid = SYS.STARTER_DEFS[classId] ? classId : (SYS.s.classId || 'phainon');
+      if (!SYS.s.classLoadouts) SYS.s.classLoadouts = {};
+      var eqW = SYS.s.weapons[SYS.s.equippedId];
+      var validWId = (eqW && SYS.canEquipWeapon(eqW, cid).ok) ? SYS.s.equippedId : null;
+      var eqA = SYS.s.equippedArmors || {};
+      SYS.s.classLoadouts[cid] = {
+        equippedId: validWId,
+        equippedArmors: {
+          head: eqA.head || 'arm_head_init',
+          body: eqA.body || 'arm_cloth',
+          legs: eqA.legs || 'arm_legs_init',
+          boots: eqA.boots || 'arm_boots_init'
+        }
+      };
+    },
+
+    /* 恢复指定职业上次合法配装（缺失实体自动兜底，不复制、不叠加属性） */
+    restoreClassLoadout: function (classId) {
+      var cid = SYS.STARTER_DEFS[classId] ? classId : 'phainon';
+      SYS.ensureClassStarter(cid);
+      var mem = (SYS.s.classLoadouts && SYS.s.classLoadouts[cid]) || null;
+      if (mem) {
+        if (mem.equippedId && SYS.s.weapons[mem.equippedId] && SYS.canEquipWeapon(SYS.s.weapons[mem.equippedId], cid).ok) {
+          SYS.s.equippedId = mem.equippedId;
+        }
+        if (mem.equippedArmors && typeof mem.equippedArmors === 'object') {
+          var slots = ['head', 'body', 'legs', 'boots'];
+          for (var i = 0; i < slots.length; i++) {
+            var sl = slots[i];
+            var aid = mem.equippedArmors[sl];
+            if (aid && SYS.s.armors && SYS.s.armors[aid]) {
+              SYS.s.equippedArmors[sl] = aid;
+            }
+          }
+          SYS.s.equippedArmorId = SYS.s.equippedArmors.body;
+        }
+      }
+      return SYS.sanitizeEquippedWeapon(cid);
+    },
+
     /* 旧存档/切职安全兜底：不兼容武器绝不删除，只安全卸下留在背包并换上本职最强合法武器 */
     sanitizeEquippedWeapon: function (classId) {
-      var cid = classId || SYS.s.classId || 'phainon';
+      var cid = SYS.STARTER_DEFS[classId] ? classId : (SYS.s.classId || 'phainon');
       var cur = SYS.s.weapons[SYS.s.equippedId];
       if (cur && SYS.canEquipWeapon(cur, cid).ok) return { fixed: false };
       var oldName = cur ? cur.name : '';
-      // 确保对应初始武器存在
-      var stId = cid === 'castorice' ? 'starter_cas' : 'starter';
-      if (!SYS.s.weapons[stId]) {
-        SYS.s.weapons[stId] = cid === 'castorice'
-          ? { id: 'starter_cas', name: '新手幽冥短镰', weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 13 }
-          : { id: 'starter', name: '新手铁制重剑', weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, rarity: 3, plus: 0, refine: 1, atk: 12 };
-      }
+      SYS.ensureClassStarter(cid);
+      var stId = (SYS.STARTER_DEFS[cid] || SYS.STARTER_DEFS.phainon).id;
       var bestId = stId, bestScore = -1;
       for (var k in SYS.s.weapons) {
         var wp = SYS.normalizeWeapon(SYS.s.weapons[k]);
@@ -328,7 +400,7 @@
         if (sc > bestScore) { bestScore = sc; bestId = k; }
       }
       SYS.s.equippedId = bestId;
-      return { fixed: !!oldName, removedName: oldName, newName: SYS.s.weapons[bestId].name };
+      return { fixed: !!oldName, removedName: oldName, newName: SYS.s.weapons[bestId] ? SYS.s.weapons[bestId].name : '' };
     },
 
     /* 获取当前装备武器与战力加成（双重职业校验） */
@@ -720,7 +792,8 @@
       SYS.s.coins -= cost;
 
       var results = [];
-      var sigs = VG.v11Data.sigWeapons;
+      var activeIds = ['w_phainon', 'w_castorice', 'w_hyacine', 'w_anaxa'];
+      var sigs = VG.v11Data.sigWeapons.filter(function (w) { return activeIds.indexOf(w.id) >= 0; });
       var target = sigs[0];
       for (var t = 0; t < sigs.length; t++) if (sigs[t].id === SYS.s.gacha.targetId) target = sigs[t];
 
@@ -733,7 +806,7 @@
           SYS.s.gacha.pity = 0;
           SYS.s.gacha.goldCount++;
           var picked = null;
-          if (SYS.s.gacha.guaranteed || Math.random() < 0.5) {
+          if (SYS.s.gacha.guaranteed || Math.random() < 0.75) {
             picked = target;
             SYS.s.gacha.guaranteed = false;
           } else {

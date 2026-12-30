@@ -47,18 +47,20 @@
   var DEF_K = 260;
   var MAX_MITIGATION = 0.72;
 
-  /* 职业基础属性（武器占常规面板攻击力约 70%~85%） */
+  /* 职业基础属性（以白厄 100% 为基准：那刻夏血 84%/防 85%、风堇血 88%/防 88%） */
   var CLASS_BASE = {
-    phainon:   { atk: 24, hp: 220, def: 16, crit: 0.16, spd: 1.0 },
-    castorice: { atk: 25, hp: 215, def: 15, crit: 0.18, spd: 1.04 }
+    phainon:   { atk: 24, hp: 220, def: 16, armorDefMul: 1.00, crit: 0.16, critDmg: 1.50, spd: 1.00, ultCd: 10.0 },
+    castorice: { atk: 25, hp: 215, def: 15, armorDefMul: 0.96, crit: 0.18, critDmg: 1.50, spd: 1.04, ultCd: 10.0 },
+    hyacine:   { atk: 22, hp: 194, def: 14, armorDefMul: 0.88, crit: 0.16, critDmg: 1.50, spd: 1.05, ultCd: 60.0 },
+    anaxa:     { atk: 26, hp: 184, def: 14, armorDefMul: 0.85, crit: 0.20, critDmg: 1.55, spd: 1.02, ultCd: 10.0 }
   };
 
-  /* 武器品质标准基础攻击力（专武比同阶段 4★ 高约 42%） */
+  /* 武器品质标准基础攻击力（专武比同阶段 4★ 高 ~42%） */
   var WEAPON_BASE_ATK = {
     phainon:   { r3: 56, r4: 80, r45: 94, r5: 114 },
     castorice: { r3: 58, r4: 82, r45: 96, r5: 116 },
-    hyacine:   { r3: 52, r4: 74, r45: 88, r5: 108 },
-    anaxa:     { r3: 54, r4: 78, r45: 92, r5: 112 },
+    hyacine:   { r3: 52, r4: 74, r45: 88, r5: 106 },
+    anaxa:     { r3: 59, r4: 84, r45: 99, r5: 120 },
     tribbie:   { r3: 52, r4: 74, r45: 88, r5: 108 }
   };
 
@@ -242,6 +244,8 @@
     var totalDef = cb.def;
     var totalCrit = cb.crit + Math.min(0.12, wpPlus * 0.006);
     var spdBonus = 0;
+    var defMul = cb.armorDefMul != null ? cb.armorDefMul : 1.0;
+    var hpMul = (cb.hp / 220);
 
     var eqMap = (s && s.equippedArmors) || {};
     for (var i = 0; i < ARMOR_SLOTS.length; i++) {
@@ -250,8 +254,8 @@
       var piece = (aid && s && s.armors && s.armors[aid]) ? s.armors[aid] : null;
       if (piece) {
         var ps = getArmorPieceStats(piece);
-        totalHp += ps.maxHp;
-        totalDef += ps.def;
+        totalHp += Math.round(ps.maxHp * hpMul);
+        totalDef += Math.round(ps.def * defMul);
         totalCrit += ps.crit;
         spdBonus += ps.spdBonus;
       }
@@ -259,6 +263,7 @@
 
     var mitigation = calcMitigation(totalDef);
     var ehp = Math.round(totalHp / Math.max(0.1, 1 - mitigation));
+    var critDmg = cb.critDmg || 1.50;
     var powerScore = Math.round(totalAtk * 8.5 + ehp * 0.85 + (wpRef - 1) * 180 + (eqW && eqW.rarity >= 5 ? 600 : 0));
 
     return {
@@ -273,7 +278,10 @@
       mitigation: mitigation,
       ehp: ehp,
       crit: clamp(totalCrit, 0.05, 0.72),
+      critDmg: critDmg,
+      spdBonus: Math.min(0.12, spdBonus),
       spdMul: Math.min(1.12, cb.spd + spdBonus),
+      ultCd: cb.ultCd || 10.0,
       wpPlus: wpPlus,
       wpRefine: wpRef,
       powerScore: powerScore

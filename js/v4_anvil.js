@@ -45,6 +45,12 @@
     if (wt === 'scythe') {
       return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 54L46 14" stroke="#b9a892" stroke-width="5" stroke-linecap="round"/><path d="M46 14C26 6 12 18 14 34c8-10 20-12 34-6z" fill="' + color + '" stroke="#3b1d52" stroke-width="2.5"/></svg>';
     }
+    if (wt === 'staff') {
+      return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 54L42 18" stroke="#c8b49a" stroke-width="4.5" stroke-linecap="round"/><circle cx="44" cy="16" r="9" fill="' + color + '" stroke="#6b3450" stroke-width="2"/><path d="M36 22l-6 10" stroke="#ffeef6" stroke-width="2.5" stroke-linecap="round"/></svg>';
+    }
+    if (wt === 'gun') {
+      return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M10 34h36l6-6v12l-6-2H26l-6 14h-8l4-14h-6z" fill="' + color + '" stroke="#174446" stroke-width="2.2"/><circle cx="38" cy="32" r="4" fill="#d8ffff"/></svg>';
+    }
     return '<svg viewBox="0 0 64 64" aria-hidden="true"><path d="M16 50L48 12l6 6-32 38z" fill="' + color + '" stroke="#5c3e12" stroke-width="2.2"/><path d="M14 40l14 14" stroke="#d8ae58" stroke-width="5" stroke-linecap="round"/><path d="M12 52l6-6" stroke="#6f4d1d" stroke-width="5" stroke-linecap="round"/></svg>';
   }
 
@@ -96,15 +102,16 @@
   }
 
   AN.restoreState = function (saved) {
-    if (!saved) return;
+    if (!saved) { AN.state.returnToChar = false; return; }
     AN.state.tab = saved.tab || AN.state.tab;
     AN.state.itemId = saved.itemId || AN.state.itemId;
     if (saved.filterClass != null) AN.state.filterClass = !!saved.filterClass;
     if (saved.useProtect != null) AN.state.useProtect = !!saved.useProtect;
+    AN.state.returnToChar = (saved.returnTo === 'charpanel' || !!saved.returnToChar);
   };
 
   AN.render = function (host, opts) {
-    if (opts && opts.restore) AN.restoreState(opts.restore);
+    if (opts && ('restore' in opts)) AN.restoreState(opts.restore);
     var s = VG.v11.s;
     var B = VG.balance;
     var st = AN.state;
@@ -191,6 +198,7 @@
     host.innerHTML = '' +
       '<div class="an-shell">' +
         '<div class="an-tabs">' +
+          (st.returnToChar ? '<button type="button" class="myth-btn small ghost" id="anBackChar">← 返回人物面板</button>' : '') +
           '<button type="button" class="myth-btn small ' + (st.tab === 'weapon' ? 'primary' : 'ghost') + '" data-antab="weapon">⚔ 武器强化</button>' +
           '<button type="button" class="myth-btn small ' + (st.tab === 'armor' ? 'primary' : 'ghost') + '" data-antab="armor">🛡 防具强化</button>' +
           (st.tab === 'weapon' ? '<label class="an-filter"><input type="checkbox" id="anFilterCls"' + (st.filterClass ? ' checked' : '') + '> 仅看本职业</label>' : '<span class="an-filter">防具成本为武器 40% · 失败仅 -1 级</span>') +
@@ -228,6 +236,12 @@
       '</div>';
 
     // 绑定事件
+    if ($('anBackChar')) {
+      $('anBackChar').onclick = function () {
+        st.returnToChar = false;
+        if (VG.charPanel) VG.charPanel.open();
+      };
+    }
     var tabs = host.querySelectorAll('[data-antab]');
     for (var ti = 0; ti < tabs.length; ti++) {
       tabs[ti].onclick = function () {
@@ -256,7 +270,7 @@
       goBuys[bi].onclick = function () {
         var matId = this.getAttribute('data-gobuy');
         var miss = parseInt(this.getAttribute('data-miss') || '1', 10) || 1;
-        var ctx = { returnTo: 'anvil', tab: st.tab, itemId: st.itemId, filterClass: st.filterClass, useProtect: st.useProtect };
+        var ctx = { returnTo: 'anvil', returnToChar: !!st.returnToChar, tab: st.tab, itemId: st.itemId, filterClass: st.filterClass, useProtect: st.useProtect };
         if (VG.openAuctionForMaterial) VG.openAuctionForMaterial(matId, miss, ctx);
         else if (VG.auctionUI) VG.auctionUI.openForMaterial(host, matId, miss, ctx);
       };

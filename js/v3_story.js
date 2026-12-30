@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   var VG = (window.VG = window.VG || {});
-  var VER = '?v=2.3.0';
+  var VER = '?v=2.5.0';
   var ST = (VG.story = {
     active: false,
     onDone: null,
@@ -273,14 +273,13 @@
     drawStep();
   };
 
-  /* 3. 星空【逐火传承】职业选择（展示新 Q 版立绘与高清立绘 + 第十二席岁月石碑彩蛋） */
+  /* 3. 星空【逐火传承】四职业选择（展示统一 Q 版立绘 + 第十二席岁月石碑彩蛋） */
   ST.showClassSelect = function (fromTown) {
-    ST.selectedClass = (VG.v11 && VG.v11.s && VG.v11.s.classId === 'castorice') ? 'castorice' : 'phainon';
+    var curCid = (VG.v11 && VG.v11.s && VG.v11.s.classId) || 'phainon';
+    ST.selectedClass = (['phainon', 'castorice', 'hyacine', 'anaxa'].indexOf(curCid) >= 0) ? curCid : 'phainon';
     var clsData = VG.v2data.classes;
-    var locked = lockedPreviews().slice(0, 3);
+    var locked = lockedPreviews().slice(0, 2);
     var extraLocked = [
-      { id: 'hyacine', name: '晨昏医师（待开）' },
-      { id: 'anaxa', name: '理性术士（待开）' },
       { id: 'tribbie', name: '门径祭司（待开）' }
     ];
 
@@ -303,7 +302,7 @@
           '</div>' +
           '<div class="cls-grid">' +
             '<div class="cls-cards">' +
-              ['phainon', 'castorice'].map(function (cid) {
+              ['phainon', 'castorice', 'hyacine', 'anaxa'].map(function (cid) {
                 var c = clsData[cid];
                 var act = cid === ST.selectedClass ? ' active' : '';
                 return '<button type="button" class="cls-card' + act + '" data-cid="' + cid + '">' +
@@ -331,7 +330,7 @@
             '</div>' +
           '</div>' +
           '<div class="st-actions">' +
-            '<span class="st-hint">※ 提示：剑士仅限剑类武器，冥镰使仅限镰刀类武器，切换职业会自动保留行囊中原有武器。</span>' +
+            '<span class="st-hint">※ 武器严格按职业限制（剑 / 镰刀 / 法杖 / 魔导铳），切换职业将自动记忆各自配装并保留全部行囊道具。</span>' +
             '<button type="button" class="myth-btn primary" id="stClsConfirm">' + (fromTown ? '切换为' : '承接') + '【' + cur.name + '】' + (fromTown ? '' : ' · 出征密林') + '</button>' +
           '</div>' +
         '</div>', 'modal-mode');

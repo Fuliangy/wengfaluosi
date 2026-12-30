@@ -1,4 +1,4 @@
-/* 《翁法罗斯战记 V2.3》星穹祈愿祭坛（流星抽卡演出 · 1%专武 · 80抽保底 · 跳过动画 · 严格职业校验装备） */
+/* 《翁法罗斯战记 V2.5》星穹祈愿祭坛（四职业定轨 75% · 流星抽卡演出 · 1%专武 · 80抽保底 · 严格职业校验装备） */
 (function () {
   'use strict';
   var VG = (window.VG = window.VG || {});
@@ -36,9 +36,10 @@
     s.coins -= cost;
     var D = VG.v11Data;
     var targetId = s.gacha.targetId || 'w_phainon';
-    var pool5 = D.sigWeapons.filter(function (w) { return w.id === 'w_phainon' || w.id === 'w_castorice'; });
+    var activeIds = ['w_phainon', 'w_castorice', 'w_hyacine', 'w_anaxa'];
+    var pool5 = D.sigWeapons.filter(function (w) { return activeIds.indexOf(w.id) >= 0; });
     var targetObj = pool5.find(function (w) { return w.id === targetId; }) || pool5[0];
-    var otherObj = pool5.find(function (w) { return w.id !== targetObj.id; }) || pool5[0];
+    var otherPool = pool5.filter(function (w) { return w.id !== targetObj.id; });
 
     var out = [];
     for (var i = 0; i < count; i++) {
@@ -47,8 +48,8 @@
 
       var got5 = (Math.random() < 0.01) || (s.gacha.pity >= 80);
       if (got5) {
-        var winTarget = s.gacha.guaranteed || (Math.random() < 0.6);
-        var chosen = winTarget ? targetObj : otherObj;
+        var winTarget = s.gacha.guaranteed || (Math.random() < 0.75);
+        var chosen = winTarget ? targetObj : (otherPool[Math.floor(Math.random() * otherPool.length)] || targetObj);
         s.gacha.pity = 0;
         s.gacha.guaranteed = !winTarget;
         s.gacha.goldCount = (s.gacha.goldCount || 0) + 1;
@@ -77,7 +78,7 @@
           s.weapons[w4.id] = VG.v11.normalizeWeapon({
             id: w4.id, name: w4.name, weaponType: w4.weaponType, classId: w4.classId,
             allowedClasses: w4.allowedClasses || [w4.classId], isSignature: false,
-            rarity: 4, atk: w4.atk || 18, plus: 0, refine: 1
+            rarity: 4, atk: w4.atk || 76, plus: 0, refine: 1
           });
         } else {
           s.coins += (w4.coinsBack || 120);
@@ -249,8 +250,11 @@
     $('gcCoins').textContent = s.coins || 0;
     $('gcPity').textContent = (s.gacha.pity || 0) + ' / 80' + (s.gacha.guaranteed ? '（下次出金必中定轨）' : '');
     var tid = s.gacha.targetId || 'w_phainon';
-    $('gcTargetPh').classList.toggle('active', tid === 'w_phainon');
-    $('gcTargetCa').classList.toggle('active', tid === 'w_castorice');
+    var tMap = { w_phainon: 'gcTargetPh', w_castorice: 'gcTargetCa', w_hyacine: 'gcTargetHy', w_anaxa: 'gcTargetAn' };
+    for (var key in tMap) {
+      var btn = $(tMap[key]);
+      if (btn) btn.classList.toggle('active', tid === key);
+    }
 
     $('gcIdlePanel').style.display = GC.phase === 'idle' ? 'flex' : 'none';
     $('gcSkipBtn').style.display = GC.phase === 'anim' ? 'inline-block' : 'none';

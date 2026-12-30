@@ -9,7 +9,7 @@
   var VG = (window.VG = window.VG || {});
   var RC = (VG.recycleUI = {});
 
-  var PROTECTED_WEAPONS = { starter: true, starter_cas: true };
+  var PROTECTED_WEAPONS = { starter: true, starter_cas: true, starter_hya: true, starter_ana: true };
   var PROTECTED_ARMORS = { arm_head_init: true, arm_cloth: true, arm_legs_init: true, arm_boots_init: true };
 
   function ensureLocks(s) {

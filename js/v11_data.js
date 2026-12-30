@@ -4,13 +4,13 @@
   var VG = (window.VG = window.VG || {});
 
   VG.v11Data = {
-    version: '2.4.0',
-    versionName: '2.4.0 奥赫玛扩建 · 无尽深渊',
+    version: '2.5.0',
+    versionName: '2.5.0 四职业集结 · 演武与面板',
     updateNotes: [
-      '【奥赫玛扩建与采药安全区】中央广场、商贸长街、出征广场三段相连；开放哀丽秘榭溪畔采药区。',
-      '【无尽极境深渊】6 种独立地形、8 类怪物与 3 大多阶段 Boss，每 5 层休整并记录全职业最佳层数。',
-      '【全局数值与 4 部位防具】武器 +0~+20、头/衣/腿/鞋防具强化、三栏铁砧与强化光效上线。',
-      '【战斗特效与背景音乐】双职业全技能特效重制，新增 4 首原创 Web Audio 可循环背景音乐。'
+      '【双新职业开放】风堇（晨昏医师·小伊卡协战治愈）与那刻夏（理性术士·远程弱点分析）正式登场！',
+      '【人物属性与装备面板】点击左上角头像打开横屏三栏面板，支持换装绿红属性对比与直跳铁砧强化。',
+      '【城镇HUD与居民升级】城镇隐藏战斗技能栏并新增四大快捷图标；更新 Q 版迷迷与城镇居民。',
+      '【奥赫玛演武训练场】新增零污染训练木桩与 10 秒平均 DPS 统计，自由测试四职业连招与奥义。'
     ],
     borderWarning: '前路雾气正浓，请先在奥赫玛周边历练一番吧♪',
 
@@ -20,24 +20,24 @@
         id: 'w_phainon', classId: 'phainon', allowedClasses: ['phainon'], weaponType: 'sword',
         name: '负世黎明大剑', rarity: 5, isSignature: true,
         ultEffect: '解锁【负世·黎明裁决】怒气冷却循环（10s）',
-        atk: 26, theme: '#F5C451',
+        atk: 114, theme: '#F5C451',
         fxDesc: '局内挥剑附带金色黎明剑弧，重击触发太阳碎芒。',
         lore: '白发剑士高举巨剑引落黎明时的记忆凝形。'
       },
       {
         id: 'w_hyacine', classId: 'hyacine', allowedClasses: ['hyacine'], weaponType: 'staff',
         name: '晨昏虹光杖', rarity: 5, isSignature: true,
-        ultEffect: '预留：晨昏医师专武',
-        atk: 24, theme: '#F48FB1',
-        fxDesc: '施放治疗时身畔浮现柔和粉金虹光。',
+        ultEffect: '解锁【晨昏虹光·圣愈】怒气冷却循环（60s）',
+        atk: 106, theme: '#F48FB1',
+        fxDesc: '挥杖洒落七彩光雨，与小伊卡共同释放 25% 生命治愈领域。',
         lore: '七彩光雨落在残破战场，令旅人精神一振。'
       },
       {
         id: 'w_anaxa', classId: 'anaxa', allowedClasses: ['anaxa'], weaponType: 'gun',
         name: '理性星轨魔导铳', rarity: 5, isSignature: true,
-        ultEffect: '预留：理性术士专武',
-        atk: 25, theme: '#4DD0E1',
-        fxDesc: '魔导弹道附带青蓝星轨解析环。',
+        ultEffect: '解锁【星轨真理·炼金终局】怒气冷却循环（10s）',
+        atk: 120, theme: '#4DD0E1',
+        fxDesc: '魔导弹道附带青蓝星轨解析环，奥义引爆全场弱点标记。',
         lore: '精密构筑的炼金魔导杰作，弹道精确到毫厘。'
       },
       {
@@ -52,18 +52,20 @@
         id: 'w_castorice', classId: 'castorice', allowedClasses: ['castorice'], weaponType: 'scythe',
         name: '幽冥龙息巨镰', rarity: 5, isSignature: true,
         ultEffect: '解锁【骸骨龙息·冥花葬】怒气冷却循环（10s）',
-        atk: 27, theme: '#B388FF',
+        atk: 116, theme: '#B388FF',
         fxDesc: '唤出紫黑冥花与骸骨巨龙咆哮，挥镰拖曳幽冥残光。',
         lore: '幽冥花海与骨龙吐息凝成的死境巨镰。'
       }
     ],
 
-    /* 4★ / 3★ 祈愿陪跑池（完整标注职业武器分类） */
+    /* 4★ / 3★ 祈愿陪跑与进阶副本掉落武器池（完整标注职业武器分类） */
     pool4: [
-      { id: 'w4_dawn', name: '奥赫玛精钢重剑', rarity: 4, weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, atk: 18, coinsBack: 120 },
-      { id: 'w4_staff', name: '晨露微光木杖', rarity: 4, weaponType: 'staff', classId: 'hyacine', allowedClasses: ['hyacine'], isSignature: false, atk: 17, coinsBack: 120 },
-      { id: 'w4_gun', name: '黄铜炼金魔铳', rarity: 4, weaponType: 'gun', classId: 'anaxa', allowedClasses: ['anaxa'], isSignature: false, atk: 18, coinsBack: 120 },
-      { id: 'w4_scythe', name: '冥河铁骨镰', rarity: 4, weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, atk: 19, coinsBack: 120 }
+      { id: 'w4_dawn', name: '奥赫玛精钢重剑', rarity: 4, weaponType: 'sword', classId: 'phainon', allowedClasses: ['phainon'], isSignature: false, atk: 80, coinsBack: 120 },
+      { id: 'w4_staff', name: '晨露微光木杖', rarity: 4, weaponType: 'staff', classId: 'hyacine', allowedClasses: ['hyacine'], isSignature: false, atk: 74, coinsBack: 120 },
+      { id: 'w4_hya_wind', name: '晴空羽纹杖', rarity: 4, weaponType: 'staff', classId: 'hyacine', allowedClasses: ['hyacine'], isSignature: false, atk: 76, coinsBack: 120 },
+      { id: 'w4_gun', name: '黄铜炼金魔铳', rarity: 4, weaponType: 'gun', classId: 'anaxa', allowedClasses: ['anaxa'], isSignature: false, atk: 84, coinsBack: 120 },
+      { id: 'w4_ana_alch', name: '树庭解析魔铳', rarity: 4, weaponType: 'gun', classId: 'anaxa', allowedClasses: ['anaxa'], isSignature: false, atk: 86, coinsBack: 120 },
+      { id: 'w4_scythe', name: '冥河铁骨镰', rarity: 4, weaponType: 'scythe', classId: 'castorice', allowedClasses: ['castorice'], isSignature: false, atk: 82, coinsBack: 120 }
     ],
     pool3: [
       { id: 'w3_pick', name: '破铁镐', rarity: 3, coinsBack: 35 },
